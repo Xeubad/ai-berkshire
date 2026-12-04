@@ -80,7 +80,7 @@ metadata:
 |---|---|
 | `risk` 风险预算 | 任一持仓风险序列不足、未覆盖净值日或 NAV 冻结时，账户波动为 `null`，暂停现金部署；有数据的单只波动不代表完整账户风险 |
 | `risk` 止盈/部署 | 尚未自动核对冷却期、已执行档位/批次及到账记录；方案为 `executable=false`，由 Agent 完成前置检查 |
-| `entry` 入场 | 尚未自动覆盖“不创新低”；价位/量能阈值未全部配置化。自动命中仅观察，`first_batch_ready=false`；复核当期规则和缺失证据后才能给买入建议 |
+| `entry` 入场 | 尚未自动覆盖“不创新低”；价位/量能/结构阈值来自策略.json `entry_rules`（缺省沿用旧口径 3300~3400 / 2100~2300 / 量能 75%）。自动命中仅观察，`first_batch_ready=false`；复核当期规则和缺失证据后才能给买入建议 |
 | `pick` 选品 | 不保证自动排除全部在持品种或严格执行规模门槛；必须按工作流二次核验，证据不足则不推荐 |
 | 数据时效 | 不能只看 `source=live`；检查净值日、源时间戳、缓存标记。时间门刷新要求未贯穿全部子模块；节假日与共同陈旧的 QDII 数据仍需复核 |
 | 数据质量（`data_quality`） | 双源互验只覆盖「批量净值 vs pingzhongdata」两条路径；第二源不可用只记 warn。freeze 时相关基金不允许下单，必须人工核对后再放入动作 |
@@ -92,5 +92,5 @@ metadata:
 - 深度报告：[report-skeleton.md](references/report-skeleton.md)
 - 每日自动化：[daily-automation.md](references/daily-automation.md)；一页式模板：[daily-report-template.md](references/daily-report-template.md)
 - 数据接口：[api.md](references/api.md)；历史事故：[pitfalls.md](references/pitfalls.md)（历史数值不是当前行情/策略）
-- 修改规则后离线运行：`python3 <skill_dir>/tests/test_advice_safety.py`、`test_data_quality.py`、`test_attribution.py`、`test_index_map_profile.py`、`test_daily.py` 和 `test_data_freshness.py`。
+- 修改规则后离线运行：`python3 <skill_dir>/tests/test_advice_safety.py`、`test_data_quality.py`、`test_attribution.py`、`test_entry_config.py`、`test_index_map_profile.py`、`test_daily.py` 和 `test_data_freshness.py`。
 - `tests/test_entrypoints.py`、`check`、`brief`、`risk` 是联网验证，可能更新缓存；与离线测试分开运行、分别报告，不宣称离线通过代表上游接口正常。

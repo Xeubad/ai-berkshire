@@ -142,15 +142,85 @@ def _brief(mkt, news, daily, theme):
 
 
 # ------------------------------------------------------------------ 入场四条件
-def entry_conditions(mkt=None):
-    """A股入场四条件（口径见 SKILL.md §6.1，此处只做量化，不改口径）。
+# 默认阈值 = 原硬编码口径，保证未配置策略 entry_rules 时行为不变。
+DEFAULT_ENTRY_RULES = {
+    "volume": {"avg_days": 20, "max_ratio_pct": 75.0, "consecutive_days": 3},
+    "price": {"sh_range": [3300.0, 3400.0], "cyb_range": [2100.0, 2300.0]},
+    "structure": {"dividend_vs_ma250_max_pct": -3.0},
+    "external": {"note": "当期利率预期/政策落地需核对当前台账与官方公告，脚本不猜"},
+}
 
-    ① 量能：成交额 ≤ 20 日均量的 75%，且连续 3 日不创新低
-    ② 价格：上证 3300~3400 或 创业板 2100~2300
-    ③ 结构：中证红利跌破年线 3% 以上
+
+def _entry_rules(strategy=None):
+    """合并策略.json 的 entry_rules 与默认值，非法字段回退默认并给出警告。
+
+    返回 (rules, warnings)。量能参考窗口沿用原口径：最后一日之前的 avg_days 日。
+    """
+    warnings = []
+    if strategy is None:
+        try:
+            strategy = _load_strategy()
+        except Exception as e:
+            warnings.append(f"策略.json 不可读（{str(e)[:50]}），入场条件用默认值")
+            strategy = {}
+    raw = (strategy or {}).get("entry_rules") or {}
+    if not isinstance(raw, dict):
+        warnings.append("entry_rules 不是对象，整体用默认值")
+        raw = {}
+
+    def _num(section, key, cast=float, minimum=None):
+        default = DEFAULT_ENTRY_RULES[section][key]
+        val = (raw.get(section) or {}).get(key, default)
+        try:
+            num = cast(val)
+        except (TypeError, ValueError):
+            warnings.append(f"entry_rules.{section}.{key}={val!r} 非法，用默认 {default}")
+            return default
+        if minimum is not None and num < minimum:
+            warnings.append(f"entry_rules.{section}.{key}={val!r} 小于 {minimum}，用默认 {default}")
+            return default
+        return num
+
+    def _range(section, key):
+        default = DEFAULT_ENTRY_RULES[section][key]
+        val = (raw.get(section) or {}).get(key, default)
+        ok = (isinstance(val, (list, tuple)) and len(val) == 2
+              and all(isinstance(x, (int, float)) for x in val) and val[0] < val[1])
+        if not ok:
+            warnings.append(f"entry_rules.{section}.{key}={val!r} 非法，用默认 {default}")
+            return list(default)
+        return [float(val[0]), float(val[1])]
+
+    rules = {
+        "volume": {
+            "avg_days": _num("volume", "avg_days", cast=int, minimum=2),
+            "max_ratio_pct": _num("volume", "max_ratio_pct", minimum=1.0),
+            "consecutive_days": _num("volume", "consecutive_days", cast=int, minimum=1),
+        },
+        "price": {"sh_range": _range("price", "sh_range"),
+                  "cyb_range": _range("price", "cyb_range")},
+        "structure": {"dividend_vs_ma250_max_pct":
+                      _num("structure", "dividend_vs_ma250_max_pct")},
+        "external": {"note": str((raw.get("external") or {}).get("note")
+                                 or DEFAULT_ENTRY_RULES["external"]["note"])},
+    }
+    return rules, warnings
+
+
+def entry_conditions(mkt=None, strategy=None, turnover=None, metrics=None):
+    """A股入场四条件（口径见 references/decision-workflow.md §5，阈值来自策略.json entry_rules）。
+
+    ① 量能：成交额 ≤ 20 日均量的 75%，且连续 3 日不创新低（均可配置）
+    ② 价格：上证 3300~3400 或 创业板 2100~2300（可配置）
+    ③ 结构：中证红利跌破年线 3% 以上（可配置）
     ④ 外部：12 月加息预期 <50%（需人工输入，脚本不猜）
+    turnover/metrics 可注入，供离线测试；默认联网取数。
     """
     from . import market_source as ms
+
+    rules, rule_warnings = _entry_rules(strategy)
+    vol_rule = rules["volume"]
+    last_n = vol_rule["consecutive_days"]
 
     rows = []
     if mkt is None:
@@ -159,17 +229,22 @@ def entry_conditions(mkt=None):
     # ① 量能
     vol_ok, vol_detail = None, "数据未更新"
     try:
-        hist = ms.fetch_turnover_yoy(days=25).get("daily") or []
+        if turnover is None:
+            turnover = ms.fetch_turnover_yoy(days=vol_rule["avg_days"] + last_n + 2)
+        hist = (turnover or {}).get("daily") or []
         amts = [r for r in hist if r.get("total_yi")]
-        if len(amts) >= 21:
-            ref = sum(x["total_yi"] for x in amts[-21:-1]) / 20.0   # 前 20 日均量
-            last3 = [x["total_yi"] for x in amts[-3:]]
-            thr = ref * 0.75
-            vol_ok = all(a <= thr for a in last3)
-            vol_detail = (f"20日均量 {ref/1e4:.2f}万亿×75%={thr/1e4:.2f}万亿；"
-                          f"近3日 {[round(a/1e4,2) for a in last3]}万亿")
+        need = vol_rule["avg_days"] + 1
+        if len(amts) >= max(need, last_n):
+            ref = sum(x["total_yi"] for x in amts[-need:-1]) / float(vol_rule["avg_days"])
+            last = [x["total_yi"] for x in amts[-last_n:]]
+            thr = ref * vol_rule["max_ratio_pct"] / 100.0
+            vol_ok = all(a <= thr for a in last)
+            vol_detail = (f"{vol_rule['avg_days']}日均量 {ref/1e4:.2f}万亿×"
+                          f"{vol_rule['max_ratio_pct']:.0f}%={thr/1e4:.2f}万亿；"
+                          f"近{last_n}日 {[round(a/1e4,2) for a in last]}万亿")
         elif amts:
-            vol_detail = f"日线不足 21 根（仅 {len(amts)}），无法算 20 日均量"
+            vol_detail = (f"日线不足 {need} 根（仅 {len(amts)}），"
+                          f"无法算 {vol_rule['avg_days']} 日均量")
         else:
             vol_detail = "日线取数失败（0 行），本轮无法判断量能"
     except Exception as e:
@@ -182,12 +257,16 @@ def entry_conditions(mkt=None):
         a = {x["name"]: x for x in (mkt.get("indices", {}).get("a") or [])}
         sh, cyb = a.get("上证指数", {}), a.get("创业板指", {})
         sh_p, cyb_p = sh.get("price"), cyb.get("price")
-        hit_sh = sh_p is not None and 3300 <= sh_p <= 3400
-        hit_cyb = cyb_p is not None and 2100 <= cyb_p <= 2300
+        sh_lo, sh_hi = rules["price"]["sh_range"]
+        cyb_lo, cyb_hi = rules["price"]["cyb_range"]
+        hit_sh = sh_p is not None and sh_lo <= sh_p <= sh_hi
+        hit_cyb = cyb_p is not None and cyb_lo <= cyb_p <= cyb_hi
         price_ok = True if hit_sh or hit_cyb else (
             False if sh_p is not None and cyb_p is not None else None)
-        price_detail = (f"上证 {_num(sh_p)}（{'✓在' if hit_sh else '✗不在'}3300~3400）"
-                        f"｜创业板 {_num(cyb_p)}（{'✓在' if hit_cyb else '✗不在'}2100~2300）")
+        price_detail = (f"上证 {_num(sh_p)}（{'✓在' if hit_sh else '✗不在'}"
+                        f"{sh_lo:.0f}~{sh_hi:.0f}）"
+                        f"｜创业板 {_num(cyb_p)}（{'✓在' if hit_cyb else '✗不在'}"
+                        f"{cyb_lo:.0f}~{cyb_hi:.0f}）")
     except Exception as e:
         price_detail = f"取数失败：{str(e)[:60]}"
     rows.append({"no": "②", "name": "价格", "met": price_ok, "detail": price_detail})
@@ -195,12 +274,15 @@ def entry_conditions(mkt=None):
     # ③ 结构（红利 vs 年线）
     struct_ok, struct_detail = None, "数据未更新"
     try:
-        from . import thesis_check as tc
-        metrics, _ = tc.collect_metrics()
-        dv = metrics.get("dividend_vs_ma250")
+        if metrics is None:
+            from . import thesis_check as tc
+            metrics, _ = tc.collect_metrics()
+        dv = (metrics or {}).get("dividend_vs_ma250")
+        thr_dv = rules["structure"]["dividend_vs_ma250_max_pct"]
         if dv is not None:
-            struct_ok = dv <= -3.0
-            struct_detail = f"中证红利距年线 {dv:+.2f}%（跌破 3% 才算强势股杀跌到位）"
+            struct_ok = dv <= thr_dv
+            struct_detail = (f"中证红利距年线 {dv:+.2f}%"
+                             f"（跌破 {abs(thr_dv):g}% 才算强势股杀跌到位）")
         else:
             struct_detail = "红利年线偏离取不到"
     except Exception as e:
@@ -208,17 +290,19 @@ def entry_conditions(mkt=None):
     rows.append({"no": "③", "name": "结构", "met": struct_ok, "detail": struct_detail})
 
     rows.append({"no": "④", "name": "外部", "met": None,
-                 "detail": "当期利率预期/政策落地需核对当前台账与官方公告，脚本不猜"})
+                 "detail": rules["external"]["note"]})
 
     auto = [r for r in rows if r["met"] is not None]
     hit = sum(1 for r in auto if r["met"])
     technical_ready = bool(rows[0]["met"]) and bool(rows[1]["met"])
-    # 当前尚未实现“不创新低”，价位也未参数化；技术命中不等于下单许可。
-    blockers = ["指数不创新低条件尚未自动覆盖", "入场价位/量能阈值须与当前策略或台账核对",
+    # 当前尚未实现“不创新低”，价位与时点也不等于下单许可。
+    blockers = ["指数不创新低条件尚未自动覆盖",
+                "入场阈值为策略.json entry_rules（缺省 3300~3400/2100~2300、量能 75%），"
+                "改动须与当前策略或台账核对",
                 "数据时效、账户守卫、实际现金及执行记录须复核"]
     return {"conditions": rows, "auto_cov": len(auto), "hit": hit,
             "technical_ready": technical_ready, "first_batch_ready": False,
-            "blockers": blockers,
+            "blockers": blockers, "rules": rules, "rule_warnings": rule_warnings,
             "note": "自动项仅供观察；" + "；".join(blockers) + "。核验后由解读层给出分账户方案。"}
 
 
@@ -569,6 +653,8 @@ def cmd_entry(args):
         print(f"{c['no']} {c['name']}  {mark}\n   {c['detail']}")
     print(f"\n自动项命中 {e['hit']}/{e['auto_cov']}｜第一批 {'可启动' if e['first_batch_ready'] else '不可启动'}")
     print(e["note"])
+    for w in e.get("rule_warnings") or []:
+        print(f"⚠ {w}")
     return 0
 
 

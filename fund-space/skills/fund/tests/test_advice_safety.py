@@ -193,7 +193,7 @@ class AdviceSafetyTests(unittest.TestCase):
         mkt = {'indices': {'a': [{'name': '上证指数', 'price': 3350}]}}
         with patch.object(ms, 'fetch_turnover_yoy', return_value={'daily': hist}), \
              patch.object(tc, 'collect_metrics', return_value=({'dividend_vs_ma250': -4}, {})):
-            entry = fund.entry_conditions(mkt)
+            entry = fund.entry_conditions(mkt, strategy={})
         self.assertTrue(entry['technical_ready'])
         self.assertFalse(entry['first_batch_ready'])
         self.assertIn('不创新低', '；'.join(entry['blockers']))
@@ -204,7 +204,7 @@ class AdviceSafetyTests(unittest.TestCase):
         from fundkit import thesis_check as tc
         with patch.object(ms, 'fetch_turnover_yoy', return_value={'daily': []}), \
              patch.object(tc, 'collect_metrics', return_value=({}, {})):
-            entry = fund.entry_conditions({'indices': {'a': []}})
+            entry = fund.entry_conditions({'indices': {'a': []}}, strategy={})
         self.assertIsNone(entry['conditions'][1]['met'])
 
     def test_nonempty_stale_history_blocks_risk_and_deployment(self):
