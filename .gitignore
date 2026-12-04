@@ -49,8 +49,8 @@ fund-space/01-投资规划/
 fund-space/02-持仓数据/
 fund-space/03-分析与复盘/*.json
 fund-space/03-分析与复盘/auto/
-fund-space/03-分析与复盘/2026-*.md
-fund-space/03-分析与复盘/2026-*.html
+fund-space/03-分析与复盘/20[0-9][0-9]-*.md
+fund-space/03-分析与复盘/20[0-9][0-9]-*.html
 fund-space/04-研究参考/指数映射补丁.json
 fund-space/04-研究参考/主题基金池.json
 fund-space/05-工具开发/.work/
