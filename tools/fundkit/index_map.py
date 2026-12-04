@@ -25,6 +25,7 @@ CLI:
 
 import json
 import os
+import sys
 from datetime import datetime
 from pathlib import Path
 
@@ -283,7 +284,7 @@ def verify():
     return {"index_map": rows, "sector_map_mismatched": live.get("mismatched", [])}
 
 
-if __name__ == "__main__":
+def main(argv=None):
     import argparse
     ap = argparse.ArgumentParser(description="index-map 跟踪指数 → 板块代码映射")
     ap.add_argument("--codes", default="", help="基金代码，逗号分隔")
@@ -296,46 +297,58 @@ if __name__ == "__main__":
     ap.add_argument("--no-industry", action="store_true", help="profile 时跳过行业配置")
     ap.add_argument("--patch", default=None, help="手动补丁 JSON 路径（默认 04-研究参考/指数映射补丁.json）")
     ap.add_argument("--json", action="store_true")
-    args = ap.parse_args()
+    args = ap.parse_args(argv)
+
+    # --json 时 stdout 只留纯 JSON（供技能/脚本直接消费），人读视图写到 stderr
+    def view(text):
+        if not args.json:
+            print(text)
+        else:
+            print(text, file=sys.stderr)
 
     if args.verify:
         res = verify()
     elif args.index:
         hits = [(k, v) for k, v in INDEX_TO_SECID.items() if args.index in k]
         res = {"index": args.index, "matches": [{"index_name": k, "secid": v} for k, v in hits]}
-        print(f"{args.index} → {hits}")
+        view(f"{args.index} → {hits}")
     elif args.profile:
         codes = [c.strip() for c in args.codes.split(",") if c.strip()]
         res = profile(codes, top=args.top, with_holdings=not args.no_holdings,
                       with_industry=not args.no_industry, patch_path=args.patch)
         for f in res["funds"]:
-            print(f"\n{f['code']} {(f.get('name') or '')[:24]} → "
-                  f"{f.get('index_name') or '未映射'} [{f.get('secid') or '—'}]"
-                  f"（{f.get('match_source') or f.get('note') or '—'}）")
+            view(f"\n{f['code']} {(f.get('name') or '')[:24]} → "
+                 f"{f.get('index_name') or '未映射'} [{f.get('secid') or '—'}]"
+                 f"（{f.get('match_source') or f.get('note') or '—'}）")
             h = f.get("holdings") or {}
             if h.get("status") == "ok":
-                print(f"  重仓股 {h.get('quarter') or '—'}（截至 {h.get('as_of') or '—'}，"
-                      f"合计 {h.get('top_weight_pct')}%）")
+                view(f"  重仓股 {h.get('quarter') or '—'}（截至 {h.get('as_of') or '—'}，"
+                     f"合计 {h.get('top_weight_pct')}%）")
                 for r in h["rows"][:args.top]:
-                    print(f"    {r['stock_code']} {r['stock_name'][:12]:<12} {r['weight_pct']:.2f}%")
+                    view(f"    {r['stock_code']} {r['stock_name'][:12]:<12} {r['weight_pct']:.2f}%")
             else:
-                print(f"  重仓股 {h.get('status')}：{h.get('reason') or '手动补丁'}")
+                view(f"  重仓股 {h.get('status')}：{h.get('reason') or '手动补丁'}")
             ind = f.get("industry") or {}
             if ind.get("status") == "ok":
                 top_ind = "｜".join(f"{r['industry'][:10]} {r['weight_pct']:.1f}%"
                                     for r in ind["rows"][:5])
-                print(f"  行业 {ind.get('quarter') or '—'}：{top_ind}")
+                view(f"  行业 {ind.get('quarter') or '—'}：{top_ind}")
             else:
-                print(f"  行业 {ind.get('status')}：{ind.get('reason') or '手动补丁'}")
+                view(f"  行业 {ind.get('status')}：{ind.get('reason') or '手动补丁'}")
             for d in f.get("degraded") or []:
-                print(f"  ⚠ {d}")
+                view(f"  ⚠ {d}")
     else:
         codes = [c.strip() for c in args.codes.split(",") if c.strip()]
         res = map_codes(codes)
-        print(f"{'代码':<8}{'名称':<30}{'跟踪指数':<28}{'板块secid':<14}来源")
+        view(f"{'代码':<8}{'名称':<30}{'跟踪指数':<28}{'板块secid':<14}来源")
         for r in res:
-            print(f"{r['code']:<8}{(r.get('name') or '')[:28]:<30}"
-                  f"{(r.get('index_name') or '—')[:26]:<28}"
-                  f"{str(r.get('secid') or '—'):<14}{r.get('match_source') or r.get('note','')}")
+            view(f"{r['code']:<8}{(r.get('name') or '')[:28]:<30}"
+                 f"{(r.get('index_name') or '—')[:26]:<28}"
+                 f"{str(r.get('secid') or '—'):<14}{r.get('match_source') or r.get('note','')}")
     if args.json:
         print(json.dumps(res, ensure_ascii=False, indent=1))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
