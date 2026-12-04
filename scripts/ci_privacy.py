@@ -43,7 +43,7 @@ PRIVATE_RULES = [
     (r"^fund-space/02-持仓数据/", "持仓账本（私密）"),
     (r"^fund-space/03-分析与复盘/auto/", "自动报告（私密）"),
     (r"^fund-space/03-分析与复盘/[^/]+\.json$", "判断台账（私密）"),
-    (r"^fund-space/03-分析与复盘/2026-[^/]+\.(md|html)$", "年度复盘（私密）"),
+    (r"^fund-space/03-分析与复盘/20[0-9][0-9]-[^/]+\.(md|html)$", "年度复盘（私密）"),
     (r"^fund-space/04-研究参考/(指数映射补丁|主题基金池)\.json$", "基金池补丁（私密）"),
     (r"^fund-space/05-工具开发/(\.work/|\.build-ref/|自动化方案-Hermes集成\.md)", "工具私密文件"),
     (r"^fund-space/(AGENTS\.md|\.cache/|\.workbuddy/|\.pi/)", "基金工作区私密文件"),
