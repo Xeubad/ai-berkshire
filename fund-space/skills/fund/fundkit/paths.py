@@ -1,14 +1,17 @@
 """Path resolution for the portable fundkit engine.
 
 The engine is deliberately independent from where it is vendored.  All private
-inputs live under ``FUND_SPACE_HOME``; the code can sit in ai-berkshire's
-``tools/fundkit`` or in fund-space's ``skills/fund/fundkit`` without carrying a
-single holding or amount with it.
+inputs live under the resolved workspace root; the code carries no holding or
+amount with it.  In ai-berkshire the package lives at
+``fund-space/skills/fund/fundkit`` and the default home is that repository's
+``fund-space/``; ``tools/fundkit`` is only a thin shim that redirects its
+``__path__`` here, so this file is always imported from the real location.
 
 Resolution order:
 1. ``set_home()`` called by the CLI after parsing ``--home``;
 2. ``FUND_SPACE_HOME`` environment variable;
-3. the fund-space workspace inferred from ``skills/fund/fundkit``;
+3. the repository-internal ``fund-space/`` inferred from
+   ``fund-space/skills/fund/fundkit`` —— 仓库内默认无需设置环境变量;
 4. ``~/fund-space`` as a safe explicit fallback.
 """
 from __future__ import annotations
@@ -46,14 +49,14 @@ def home():
         return Path(env).expanduser().resolve()
 
     here = Path(__file__).resolve()
-    # .../skills/fund/fundkit/paths.py -> fund-space root
+    # .../fund-space/skills/fund/fundkit/paths.py -> 仓库内的 fund-space 根
     if (here.parent.name == "fundkit"
             and here.parents[1].name == "fund"
             and here.parents[2].name == "skills"):
         return here.parents[3]
 
-    # Vendored copy in another repo (for example tools/fundkit).  Do not infer
-    # that repository as the data home; require an explicit private workspace.
+    # 若本包被复制进其他仓库（没有 skills/fund 布局），不要把该仓库推断为
+    # 数据目录；要求显式私有工作区，最后才退回 ~/fund-space。
     return (Path.home() / "fund-space").resolve()
 
 

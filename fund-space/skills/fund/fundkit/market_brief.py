@@ -496,13 +496,15 @@ def judge_chase(theme, mkt, holdings_by_sector=None):
 
 # 主题 → 场外基金候选映射（用于风险指标）。
 # 公开包刻意留空：候选池属于个人研究线索，绝不随仓库分发。
-# 私有工作区可用 FUND_SPACE_THEME_FUNDS 指向一个
-# {"主题": [[代码, 名称], ...]} 的 JSON 文件注入（见 extensions/fund-space/README.md）。
+# 取数顺序：FUND_SPACE_THEME_FUNDS 指定的 JSON 优先，
+# 否则读取私有工作区的 04-研究参考/主题基金池.json；
+# 文件格式 {"主题": [[代码, 名称], ...]}（见 extensions/fund-space/README.md）。
 THEME_FUNDS = {}
 
 
-def _load_theme_funds():
-    path = os.environ.get("FUND_SPACE_THEME_FUNDS", "")
+def _load_theme_funds(path=None):
+    path = path or os.environ.get("FUND_SPACE_THEME_FUNDS", "") \
+        or str(paths.home() / "04-研究参考" / "主题基金池.json")
     if not path or not os.path.exists(path):
         return THEME_FUNDS
     try:

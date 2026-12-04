@@ -53,8 +53,9 @@ This skill is generated from `skills/portfolio-review.md` so Claude Code and Cod
 
 当输入提到基金、双账户或 `fundkit` 时，改用确定性引擎，不按个股流程分析：
 
-1. 运行 `FUND_SPACE_HOME=/path/to/fund-space python3 tools/fundkit/run.py brief --json`，
-   以及 `check` / `risk` / `guard`，一次拿全分账户数据。
+1. 运行 `python3 tools/fundkit/run.py brief --json`（仓库内默认读取
+   `fund-space/`，无需环境变量），以及 `check` / `risk` / `guard`，
+   一次拿全分账户数据。
 2. 按账户输出复盘卡：仓位结构（桶/现金）、止损触发与最近距离、风险预算、
    回撤守卫状态、数据新鲜度。每账户独立分母，不合并。
 3. 动作只引用引擎给出的金额与净值日期；缺数据一律写「未覆盖」，不估算。

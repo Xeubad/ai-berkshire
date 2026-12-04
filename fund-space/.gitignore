@@ -1,0 +1,32 @@
+# Private fund workspace: never version real holdings, amounts, ledgers or caches.
+# The public integration lives in the ai-berkshire product branch; this repo stays local.
+
+# --- private inputs ---
+01-投资规划/策略.json
+02-持仓数据/*.xlsx
+02-持仓数据/backups/
+02-持仓数据/历史快照/
+03-分析与复盘/*.json
+03-分析与复盘/auto/
+03-分析与复盘/2026-*.md
+03-分析与复盘/2026-*.html
+AGENTS.md
+05-工具开发/自动化方案-Hermes集成.md
+
+# --- generated caches and local agent runtime ---
+.workbuddy/
+.cache/
+**/.cache/
+**/__pycache__/
+*.pyc
+.work/
+05-工具开发/.work/
+05-工具开发/.build-ref/
+
+# --- OS noise ---
+.DS_Store
+**/.DS_Store
+
+# --- keep templates and source, not private snapshots ---
+!03-分析与复盘/月度复盘模板.md
+!03-分析与复盘/分析框架.md

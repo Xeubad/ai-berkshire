@@ -12,9 +12,14 @@ validation tools. Keep compatibility with both Claude Code and Codex users.
 - `codex-prompts/*.md`: generated Codex custom prompts for slash-command
   style entry points. These are a compatibility layer; skills remain preferred.
 - `tools/*.py`: shared financial validation and data tools used by both systems.
-- `tools/fundkit/`: portable, zero-dependency fund decision engine. It carries
-  no holdings or amounts; private inputs stay in a separate workspace resolved
-  via `FUND_SPACE_HOME` or `--home`. See `extensions/fund-space/README.md`.
+- `tools/fundkit/`: thin shim (only `__init__.py` + `run.py`) that loads the
+  single source of truth in `fund-space/skills/fund/fundkit/`. It carries no
+  holdings or amounts; private inputs resolve to the repository's `fund-space/`
+  by default (overridable via `FUND_SPACE_HOME` or `--home`).
+  See `extensions/fund-space/README.md`.
+- `fund-space/`: the merged fund workspace (engine source, workflows, docs).
+  Only `skills/`, README, public templates and source lists are tracked; all
+  holdings/amounts/ledgers are git-ignored and must stay local.
 - `extensions/fund-space/`: integration docs, decision-card contract, and
   synthetic examples for the fund workspace. Never place real data here.
 - `reports/`: research outputs. Do not rewrite unrelated reports while changing

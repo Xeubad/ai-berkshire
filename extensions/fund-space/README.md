@@ -1,32 +1,36 @@
-# fund-space 扩展：把私有基金组合接进 AI Berkshire
+# fund-space 扩展：私有基金组合已整体并入 AI Berkshire
 
-这个目录是 **AI Berkshire（壳）** 与 **fund-space（核）** 的整合点，只放
-接口说明与合成样例，不放任何真实持仓、金额、台账或缓存。
+fund-space 已作为 `fund-space/` 子目录整体迁入本仓库（`product` 分支），
+保留原有目录结构。本目录只放接口说明与合成样例，不放任何真实持仓、
+金额、台账或缓存。
 
 ## 架构
 
 ```
-AI Berkshire（公开仓库）                     私有基金工作区（本机，不提交）
-├── skills/fund-portfolio.md   ← 工作流     ├── 02-持仓数据/基金持仓记录本.xlsx
-├── tools/fundkit/             ← 引擎代码   ├── 01-投资规划/策略.json
-└── extensions/fund-space/     ← 本文档     ├── 03-分析与复盘/thesis-ledger.json
-                                             └── 03-分析与复盘/account-peaks.json
+AI Berkshire（公开仓库）
+├── skills/fund-portfolio.md      ← 工作流（技能）
+├── tools/fundkit/                ← 薄封装：仅 __init__.py + run.py
+├── fund-space/                   ← 基金工作区（整体迁入）
+│   ├── skills/fund/fundkit/      ← 引擎单一事实源（唯一实现）
+│   └── 01-投资规划/ 02-持仓数据/ 03-分析与复盘/ ...  ← 私密数据，.gitignore 排除
+└── extensions/fund-space/        ← 本文档
 ```
 
 - **壳**：工作流（技能）、安装/同步脚本、报告体系。公开、可分发。
-- **核**：确定性规则引擎 `fundkit`，零第三方依赖，只读私有工作区。
-- **数据**：xlsx / 策略 / 台账永远留在私有工作区，通过
-  `FUND_SPACE_HOME` 或 `--home` 在运行时注入。
+- **核**：确定性规则引擎 `fundkit`，零第三方依赖，只读工作区数据。
+  `tools/fundkit` 通过扩展 `__path__` 直接加载
+  `fund-space/skills/fund/fundkit`，全仓库只有这一份实现，不会漂移。
+- **数据**：xlsx / 策略 / 台账永远只在本地 `fund-space/`（被 `.gitignore`
+  排除，不入库）。默认 home 即仓库内 `fund-space/`；外部工作区仍可用
+  `FUND_SPACE_HOME` 或 `--home` 指定。
 
 ## 快速开始
 
 ```bash
-# 1) 指向私有工作区（任选其一）
-export FUND_SPACE_HOME=/path/to/fund-space
-
-# 2) 一条命令出分账户决策卡
+# 仓库内默认形态：home 自动解析到 <repo>/fund-space，无需任何环境变量
 python3 tools/fundkit/run.py brief --json
-#    或
+
+# 使用外部私有工作区（可选）
 python3 tools/fundkit/run.py brief --json --home /path/to/fund-space
 ```
 
@@ -43,7 +47,8 @@ python3 tools/fundkit/run.py news flash      # 持仓相关新闻
 python3 tools/fundkit/run.py map --codes 123456 --profile --json  # 基金→指数→重仓股/行业
 ```
 
-私有工作区的目录约定（由 `tools/fundkit/paths.py` 解析）：
+工作区目录约定（由 `fund-space/skills/fund/fundkit/paths.py` 解析；
+home 优先级 `--home` > `FUND_SPACE_HOME` > 仓库内 `fund-space/` > `~/fund-space`）：
 
 | 文件 | 用途 |
 |------|------|
@@ -117,12 +122,13 @@ python3 tools/fundkit/run.py map --codes 123456 --profile --json  # 基金→指
 
 ## 扩展钩子
 
-- `FUND_SPACE_THEME_FUNDS`：指向一个
-  `{"主题": [[基金代码, 名称], ...]}` 的 JSON，用于「基金 → 板块」联动时的
-  候选池。公开仓库不内置任何候选池，见
+- 主题候选池：用于「基金 → 板块」联动的风险指标。公开仓库不内置任何
+  候选池；默认读取本地 `04-研究参考/主题基金池.json`（被 `.gitignore`
+  排除），也可用 `FUND_SPACE_THEME_FUNDS` 指向其他 JSON。格式见
   [`theme_funds.example.json`](theme_funds.example.json)。
 - 新增账户/阈值：只改私有 `策略.json`，不需要改本仓库代码。
-- 新增数据源：在 `tools/fundkit` 对应模块内实现，保持零第三方依赖。
+- 新增数据源：在 `fund-space/skills/fund/fundkit` 对应模块内实现
+  （不要在 `tools/fundkit` 下复制文件），保持零第三方依赖。
 
 ## 隐私边界（硬约束）
 
@@ -138,17 +144,17 @@ python3 tools/fundkit/run.py map --codes 123456 --profile --json  # 基金→指
 # 壳：AI Berkshire 自身测试（零外部依赖）
 python3 -B -m unittest discover -s tests -q
 
-# 核：fundkit 离线回归（在私有工作区）
-cd /path/to/fund-space/skills/fund/tests
+# 核：fundkit 离线回归（已随仓库迁入，无需外部工作区）
+cd fund-space/skills/fund/tests
 python3 -B -m unittest test_advice_safety test_data_quality \
-  test_index_map_profile test_daily test_data_freshness -q
+  test_index_map_profile test_daily test_data_freshness test_theme_funds -q
 ```
 
-集成冒烟（需要网络与私有工作区）：
+集成冒烟（需要网络；默认读取仓库内 `fund-space/`）：
 
 ```bash
-FUND_SPACE_HOME=/path/to/fund-space python3 tools/fundkit/run.py brief --json
-FUND_SPACE_HOME=/path/to/fund-space python3 tools/fundkit/run.py daily --json --no-news
+python3 tools/fundkit/run.py brief --json
+python3 tools/fundkit/run.py daily --json --no-news
 ```
 
 ## 许可

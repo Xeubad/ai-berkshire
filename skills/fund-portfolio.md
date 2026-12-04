@@ -14,18 +14,21 @@
 
 ## 前置条件
 
-1. **私有工作区**：持仓记录本（xlsx）、`策略.json`、判断台账只存在本机私有目录，
-   绝不提交到本仓库或其 git 历史。本仓库只保存引擎代码与工作流。
-2. **引擎**：`tools/fundkit/`（零第三方依赖，Python 3.9+ 标准库即可运行）。
-3. **路径**：通过环境变量 `FUND_SPACE_HOME` 或命令行 `--home` 指向私有工作区；
-   二者都不给时引擎会依次尝试工作区推断与 `~/fund-space`。
+1. **工作区**：fund-space 已整体并入本仓库的 `fund-space/` 子目录；持仓记录本
+   （xlsx）、`策略.json`、判断台账等私密数据只留在本机该目录（`.gitignore` 已排除），
+   绝不提交到本仓库或其 git 历史。
+2. **引擎**：`fund-space/skills/fund/fundkit/`（零第三方依赖，Python 3.9+ 标准库
+   即可运行）。`tools/fundkit/` 只是薄封装，加载的是同一份实现。
+3. **路径**：优先级 `--home` > `FUND_SPACE_HOME` > 仓库内 `fund-space/` >
+   `~/fund-space`；仓库内使用默认无需设置任何环境变量。
 
 ## 执行流程
 
 ### 第一步：一条命令拿决策卡
 
 ```bash
-FUND_SPACE_HOME=/path/to/fund-space python3 tools/fundkit/run.py brief --json
+python3 tools/fundkit/run.py brief --json
+# 使用外部工作区时：--home /path/to/fund-space 或 FUND_SPACE_HOME=...
 ```
 
 输出为稳定的机器可读对象：
@@ -96,7 +99,8 @@ FUND_SPACE_HOME=/path/to/fund-space python3 tools/fundkit/run.py brief --json
 
 ## 失败与降级
 
-- **无私有工作区**：明确说明缺少 `FUND_SPACE_HOME`，列出需要准备的三样东西
+- **工作区不可用**：明确说明仓库内 `fund-space/` 缺失或未初始化（或
+  `FUND_SPACE_HOME`/`--home` 指向的目录不存在），列出需要准备的三样东西
   （xlsx、`策略.json`、判断台账），不生成任何带金额的建议。
 - **引擎报错**：原样引用错误信息与退出码，先修数据/路径，不用旧数据替代。
 - **网络不可用**：行情/新闻相关字段标「未覆盖」，仅使用本地快照与台账可得结论。
