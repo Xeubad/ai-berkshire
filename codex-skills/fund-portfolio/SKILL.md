@@ -52,10 +52,14 @@ FUND_SPACE_HOME=/path/to/fund-space python3 tools/fundkit/run.py brief --json
 | `actions` | 收敛后的净动作（每账户每基金至多一条） |
 | `one_liner` | 一句话结论 |
 | `forbidden` | 今日禁止事项（冻结、缺数据、冲突信号） |
-| `data_health` | 净值/行情/新闻的新鲜度与缺口 |
+| `data_health` | 净值/行情/新闻的新鲜度与缺口（含 `quality` 汇总） |
+| `data_quality` | 净值质量闸门：双源互验 / 陈旧度 / 异常值，`ok`/`warn`/`freeze` |
 
 **硬规则**：只引用引擎给出的数字与日期，不自行估算净值、不补造价格。
 缺数据的品种写「未覆盖」，并检查 `forbidden` 是否已冻结相关动作。
+
+日常也可一条命令走完体检+决策卡+一页式报告：
+`python3 tools/fundkit/run.py daily --no-news --save`（退出码 0/1 可接告警）。
 
 ### 第二步：分账户决策卡
 
@@ -74,7 +78,8 @@ FUND_SPACE_HOME=/path/to/fund-space python3 tools/fundkit/run.py brief --json
 ### 第三步：纪律复核（按顺序，不可跳步）
 
 1. **数据体检**：`python3 tools/fundkit/run.py check --json`
-   —— 净值/行情/新闻任一过期，受影响动作进入冻结。
+   —— 行情过期、快照不一致或净值质量 `freeze`（双源互验失败/数值失真），
+   受影响动作进入冻结；`warn` 只告警不阻断。
 2. **止损优先**：`brief` 给出的止损动作优先于任何再平衡/止盈计划；
    同一基金的不同信号不得相加，只保留优先级最高的一条。
 3. **风险预算**：`python3 tools/fundkit/run.py risk --json`
@@ -86,7 +91,11 @@ FUND_SPACE_HOME=/path/to/fund-space python3 tools/fundkit/run.py brief --json
 
 ### 第四步：研究闭环（基金 → 底层资产 → 个股）
 
-1. 用 `python3 tools/fundkit/run.py map --codes <基金代码>` 查基金跟踪的指数/板块。
+1. `python3 tools/fundkit/run.py map --codes <基金代码> --profile --json`
+   一次拿到：跟踪指数/板块（`secid`）、最新季报重仓股（`holdings`）、
+   行业分布（`industry`）。`degraded` 有原因的品种按
+   `index_map.load_manual_patch()` 的补丁格式补齐后再继续；
+   季报口径不是实时持仓，不能当当日变动使用。
 2. 对指数权重股或板块龙头，转入本仓库既有的个股研究技能：
    `/investment-checklist` 快速筛，`/investment-research` 深度研究，
    `/industry-funnel` 做产业链切片。
