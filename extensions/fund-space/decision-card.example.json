@@ -66,7 +66,83 @@
     "nav_date": "2026-01-05",
     "market_ok": true,
     "stale": [],
-    "errors": []
+    "errors": [],
+    "quality": "warn",
+    "quality_frozen": []
+  },
+  "data_quality": {
+    "schema_version": 1,
+    "as_of": "2026-01-05T14:30",
+    "reference_date": "2026-01-05",
+    "snapshot_date": "2026-01-04",
+    "status": "warn",
+    "summary": {
+      "funds": 2,
+      "ok": 1,
+      "warn": 1,
+      "freeze": 0,
+      "warn_codes": ["654321"],
+      "frozen_codes": [],
+      "degraded": []
+    },
+    "funds": [
+      {
+        "code": "123456",
+        "name": "示例宽基指数基金",
+        "nav_date": "2026-01-05",
+        "nav_acc": 1.234,
+        "nav_unit": 1.1,
+        "chg_pct": 0.42,
+        "lag_days": 0,
+        "status": "ok",
+        "checks": {
+          "staleness": {"status": "ok", "lag_days": 0},
+          "cumulative_ge_unit": {"status": "ok", "nav_acc": 1.234, "nav_unit": 1.1},
+          "daily_move": {"status": "ok", "chg_pct": 0.42},
+          "cross_source": {"status": "ok", "a": 1.234, "b": 1.234, "diff_pct": 0.0},
+          "move_consistency": {"status": "ok"}
+        },
+        "warn_reasons": [],
+        "freeze_reasons": []
+      },
+      {
+        "code": "654321",
+        "name": "示例主题基金",
+        "nav_date": "2026-01-05",
+        "nav_acc": 0.982,
+        "nav_unit": 0.982,
+        "chg_pct": -1.8,
+        "lag_days": 0,
+        "status": "warn",
+        "checks": {
+          "staleness": {"status": "ok", "lag_days": 0},
+          "cumulative_ge_unit": {"status": "ok", "nav_acc": 0.982, "nav_unit": 0.982},
+          "daily_move": {"status": "ok", "chg_pct": -1.8},
+          "cross_source": {
+            "status": "warn",
+            "a": 0.982,
+            "b": 0.9899,
+            "diff_pct": 0.8045,
+            "reason": "两路累计净值偏差 0.80%（0.982 vs 0.9899）"
+          },
+          "move_consistency": {"status": "ok"}
+        },
+        "warn_reasons": ["两路累计净值偏差 0.80%（0.982 vs 0.9899）"],
+        "freeze_reasons": []
+      }
+    ],
+    "thresholds": {
+      "cross_diff_pct": {"ok": 0.3, "warn": 1.5},
+      "move_pct": {"warn": 12.0, "freeze": 25.0},
+      "move_gap_pp": 1.0,
+      "lag_days": {"ok": 4, "warn": 8},
+      "lag_days_qdii": {"ok": 5, "warn": 9}
+    },
+    "notes": [
+      "合成样例：数值与名称均为虚构，形状与 brief --json 的 data_quality 一致。",
+      "两路来源：fundmobapi 批量净值 vs pingzhongdata 累计净值序列。",
+      "freeze 表示两路矛盾或数值/日期失真，相关标的不允许下单。"
+    ]
   },
   "guard": {
     "A": {

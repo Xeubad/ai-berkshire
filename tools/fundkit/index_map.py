@@ -1,25 +1,37 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-index_map — 基金跟踪指数 → 板块/指数代码映射
+index_map — 基金跟踪指数 → 板块/指数代码 → 权重股/行业分布
 
 用途：持仓联动推算需要知道「这只基金跟踪哪个指数」。
-用基金名关键词猜是粗糙做法（123456 跟踪「中证半导体材料设备主题指数」，
-但名字里只有「半导体设备」，容易误配到泛半导体板块，误差 0.6pp）。
-本模块用 **fetch_detail 返回的 index_name** 做精确匹配。
+用基金名关键词猜是粗糙做法（名字里只有「半导体设备」的基金，容易误配到
+泛半导体板块，实测误差 0.6pp）。本模块用 **fetch_detail 返回的 index_name**
+做精确匹配；profile() 再往下钻一层到重仓股与行业分布。
 
-数据源：天天基金 FundMNDetailInformation 的 index_name 字段（经 fund_source 取）
+三层数据：
+  1. 基金 → 跟踪指数 → 板块 secid（INDEX_TO_SECID / 名称兜底）
+  2. 基金 → 最新季报重仓股（fund_source.fetch_fund_holdings，jjcc 口径）
+  3. 基金 → 行业配置（fund_source.fetch_industry_alloc，证监会行业口径）
+
+自动取不到时显式降级（`degraded` 留原因），并支持手动补丁
+`04-研究参考/指数映射补丁.json`。补丁格式见 load_manual_patch() 文档。
 
 CLI:
-    python3 index_map.py --codes 123456,654321      # 查这些基金的跟踪指数 + 对应板块
-    python3 index_map.py --index 中证红利指数         # 反查：某指数对应哪些板块代码
-    python3 index_map.py --verify                   # 校验映射表与线上板块名是否一致
+    python3 index_map.py --codes 123456,654321        # 查跟踪指数 + 对应板块
+    python3 index_map.py --codes 123456 --profile     # 再钻到重仓股/行业分布
+    python3 index_map.py --index 中证红利指数           # 反查：指数对应哪些板块代码
+    python3 index_map.py --verify                     # 校验映射表与线上板块名是否一致
 """
 
 import json
 import os
+from datetime import datetime
+from pathlib import Path
 
 from . import fund_source as fs  # noqa: E402
+from . import paths  # noqa: E402
+
+MANUAL_PATCH_NAME = "指数映射补丁.json"
 
 # 跟踪指数名 → 板块代码（东财 BK / 交易所 secid）
 # 键是「基金详情接口返回的 index_name」，值是可用于取行情的 secid。
@@ -109,6 +121,143 @@ def map_codes(codes):
     return out
 
 
+# ------------------------------------------------------------------ 手动补丁
+def manual_patch_path():
+    return paths.home() / "04-研究参考" / MANUAL_PATCH_NAME
+
+
+def load_manual_patch(path=None):
+    """读手动补丁。文件不存在不算错误，返回 exists=False。
+
+    格式（`04-研究参考/指数映射补丁.json`）：
+    {
+      "schema_version": 1,
+      "_说明": "自动取不到时才会用到；自动值优先，补丁只补缺口",
+      "funds": {
+        "000001": {
+          "index_name": "某指数（可选，补 detail 缺失）",
+          "secid": "1.000000（可选，补板块映射缺失）",
+          "holdings": [
+            {"stock_code": "600000", "stock_name": "示例股份", "weight_pct": 10.0}
+          ],
+          "industry": [
+            {"industry": "示例行业", "weight_pct": 30.0}
+          ],
+          "note": "来源：某季报/某研报，2026-09-30"
+        }
+      }
+    }
+    权重按占基金净值百分比填写，行按需增减，不做总和校验（季报可能不满 100%）。
+    """
+    p = Path(path).expanduser() if path else manual_patch_path()
+    base = {"path": str(p), "exists": p.exists(), "funds": {}}
+    if not p.exists():
+        return base
+    try:
+        with open(p, encoding="utf-8") as f:
+            data = json.load(f)
+        base["funds"] = data.get("funds") or {}
+        base["schema_version"] = data.get("schema_version")
+    except Exception as e:
+        base["error"] = str(e)[:120]
+    return base
+
+
+def _manual_block(rows, kind):
+    total = round(sum(float(r.get("weight_pct") or 0) for r in rows), 2)
+    return {"status": "manual", "source": "manual", "quarter": None, "as_of": None,
+            "rows": rows, "top_weight_pct": total, "kind": kind}
+
+
+def _holdings_block(code, top, enabled, patch_fund, degraded):
+    manual_rows = patch_fund.get("holdings") or []
+    if enabled:
+        try:
+            h = fs.fetch_fund_holdings(code, top=top)
+        except Exception as e:
+            h, err = None, str(e)[:90]
+        else:
+            err = None
+        if h:
+            total = round(sum(float(r.get("weight_pct") or 0) for r in h["rows"]), 2)
+            return {"status": "ok", "source": "jjcc", "quarter": h.get("quarter"),
+                    "as_of": h.get("as_of"), "rows": h["rows"], "top_weight_pct": total}
+        reason = f"重仓股自动取数失败：{err or '接口无数据'}"
+        if manual_rows:
+            return _manual_block(manual_rows, "holdings")
+        degraded.append(reason)
+        return {"status": "degraded", "reason": reason}
+    if manual_rows:
+        return _manual_block(manual_rows, "holdings")
+    return {"status": "skipped", "reason": "未启用重仓股取数"}
+
+
+def _industry_block(code, enabled, patch_fund, degraded):
+    manual_rows = patch_fund.get("industry") or []
+    if enabled:
+        try:
+            h = fs.fetch_industry_alloc(code)
+        except Exception as e:
+            h, err = None, str(e)[:90]
+        else:
+            err = None
+        if h:
+            total = round(sum(float(r.get("weight_pct") or 0) for r in h["rows"]), 2)
+            return {"status": "ok", "source": "hytz", "quarter": h.get("quarter"),
+                    "as_of": h.get("as_of"), "rows": h["rows"], "top_weight_pct": total}
+        reason = f"行业配置自动取数失败：{err or '接口无数据'}"
+        if manual_rows:
+            return _manual_block(manual_rows, "industry")
+        degraded.append(reason)
+        return {"status": "degraded", "reason": reason}
+    if manual_rows:
+        return _manual_block(manual_rows, "industry")
+    return {"status": "skipped", "reason": "未启用行业配置取数"}
+
+
+def profile(codes, top=10, with_holdings=True, with_industry=True, patch_path=None):
+    """基金 → 指数 → 权重股 / 行业分布（结构化，供研究流程直接消费）。
+
+    自动路径优先（jjcc / hytz），失败时显式 degraded；两者都缺时读手动补丁。
+    返回 schema_version=1 的字典，顶层字段：as_of / funds / manual_patch / notes。
+    """
+    patch = load_manual_patch(patch_path)
+    patch_funds = patch.get("funds") or {}
+    funds = []
+    for code in codes:
+        info = map_fund(code)
+        pf = patch_funds.get(code) or {}
+        degraded = []
+        if not info.get("index_name") and pf.get("index_name"):
+            info["index_name"] = pf["index_name"]
+            info["match_source"] = "manual"
+        if not info.get("secid") and pf.get("secid"):
+            info["secid"] = pf["secid"]
+            info["match_source"] = "manual"
+        fund = dict(info)
+        fund["holdings"] = _holdings_block(code, top, with_holdings, pf, degraded)
+        fund["industry"] = _industry_block(code, with_industry, pf, degraded)
+        fund["degraded"] = degraded
+        fund["manual_patch_used"] = bool(pf) and (
+            fund["holdings"].get("status") == "manual"
+            or fund["industry"].get("status") == "manual"
+            or info.get("match_source") == "manual")
+        funds.append(fund)
+        fs.throttle()
+    return {
+        "schema_version": 1,
+        "as_of": datetime.now().strftime("%Y-%m-%dT%H:%M"),
+        "funds": funds,
+        "manual_patch": {"path": patch.get("path"), "exists": patch.get("exists"),
+                         "error": patch.get("error")},
+        "notes": [
+            "重仓股为最新季报口径（jjcc），不是实时持仓；行业为证监会行业口径。",
+            "自动取不到才用补丁；补丁文件缺失不报错。",
+            "权重为占基金净值百分比，季报披露可能不合计 100%。",
+        ],
+    }
+
+
 def verify():
     """校验 INDEX_TO_SECID 里的板块代码与线上名称是否对得上。"""
     try:
@@ -140,6 +289,12 @@ if __name__ == "__main__":
     ap.add_argument("--codes", default="", help="基金代码，逗号分隔")
     ap.add_argument("--index", default="", help="按指数名反查板块")
     ap.add_argument("--verify", action="store_true", help="校验映射表")
+    ap.add_argument("--profile", action="store_true",
+                    help="输出基金→指数→重仓股/行业分布（结构化，研究流程用）")
+    ap.add_argument("--top", type=int, default=10, help="重仓股条数（默认 10）")
+    ap.add_argument("--no-holdings", action="store_true", help="profile 时跳过重仓股")
+    ap.add_argument("--no-industry", action="store_true", help="profile 时跳过行业配置")
+    ap.add_argument("--patch", default=None, help="手动补丁 JSON 路径（默认 04-研究参考/指数映射补丁.json）")
     ap.add_argument("--json", action="store_true")
     args = ap.parse_args()
 
@@ -149,6 +304,31 @@ if __name__ == "__main__":
         hits = [(k, v) for k, v in INDEX_TO_SECID.items() if args.index in k]
         res = {"index": args.index, "matches": [{"index_name": k, "secid": v} for k, v in hits]}
         print(f"{args.index} → {hits}")
+    elif args.profile:
+        codes = [c.strip() for c in args.codes.split(",") if c.strip()]
+        res = profile(codes, top=args.top, with_holdings=not args.no_holdings,
+                      with_industry=not args.no_industry, patch_path=args.patch)
+        for f in res["funds"]:
+            print(f"\n{f['code']} {(f.get('name') or '')[:24]} → "
+                  f"{f.get('index_name') or '未映射'} [{f.get('secid') or '—'}]"
+                  f"（{f.get('match_source') or f.get('note') or '—'}）")
+            h = f.get("holdings") or {}
+            if h.get("status") == "ok":
+                print(f"  重仓股 {h.get('quarter') or '—'}（截至 {h.get('as_of') or '—'}，"
+                      f"合计 {h.get('top_weight_pct')}%）")
+                for r in h["rows"][:args.top]:
+                    print(f"    {r['stock_code']} {r['stock_name'][:12]:<12} {r['weight_pct']:.2f}%")
+            else:
+                print(f"  重仓股 {h.get('status')}：{h.get('reason') or '手动补丁'}")
+            ind = f.get("industry") or {}
+            if ind.get("status") == "ok":
+                top_ind = "｜".join(f"{r['industry'][:10]} {r['weight_pct']:.1f}%"
+                                    for r in ind["rows"][:5])
+                print(f"  行业 {ind.get('quarter') or '—'}：{top_ind}")
+            else:
+                print(f"  行业 {ind.get('status')}：{ind.get('reason') or '手动补丁'}")
+            for d in f.get("degraded") or []:
+                print(f"  ⚠ {d}")
     else:
         codes = [c.strip() for c in args.codes.split(",") if c.strip()]
         res = map_codes(codes)

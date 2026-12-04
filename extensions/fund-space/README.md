@@ -33,12 +33,14 @@ python3 tools/fundkit/run.py brief --json --home /path/to/fund-space
 其他常用入口：
 
 ```bash
-python3 tools/fundkit/run.py check --json    # 数据与口径体检
+python3 tools/fundkit/run.py daily --no-news --save   # 每日一键：体检+决策卡+一页式 Markdown
+python3 tools/fundkit/run.py check --json    # 数据与口径体检（schema_version=1）
 python3 tools/fundkit/run.py risk  --json    # 波动预算 / 风险贡献 / 止盈阶梯
 python3 tools/fundkit/run.py guard --json    # 账户级回撤守卫
 python3 tools/fundkit/run.py clock --json    # 交易时段与时点门
 python3 tools/fundkit/run.py market indices  # 行情源
 python3 tools/fundkit/run.py news flash      # 持仓相关新闻
+python3 tools/fundkit/run.py map --codes 123456 --profile --json  # 基金→指数→重仓股/行业
 ```
 
 私有工作区的目录约定（由 `tools/fundkit/paths.py` 解析）：
@@ -63,7 +65,8 @@ python3 tools/fundkit/run.py news flash      # 持仓相关新闻
 | `accounts` | object | `A` / `B` 分账户：本金、市值、现金、止损触发、最近止损距离 |
 | `actions` | array | 收敛后的净动作（`acct`、`code`、`action`、`amount`、`nav_date`、`reason`） |
 | `forbidden` | array | 今日禁止事项（冻结、缺数据、冲突信号） |
-| `data_health` | object | 净值/行情新鲜度、错误与缺口 |
+| `data_health` | object | 净值/行情新鲜度、错误与缺口；含 `quality` 汇总与 `quality_frozen` 冻结代码 |
+| `data_quality` | object | 净值质量闸门：双源互验、陈旧度、异常值，`ok`/`warn`/`freeze` |
 | `guard` | object | 账户级回撤守卫状态 |
 | `thesis` | object | 判断台账触发器命中 |
 | `entry` | object | A 股入场四条件（不构成买入指令） |
@@ -72,6 +75,45 @@ python3 tools/fundkit/run.py news flash      # 持仓相关新闻
 
 完整形状见 [`decision-card.example.json`](decision-card.example.json)，
 其中所有数值与名称为**合成样例**，不对应任何真实账户。
+
+## 数据质量闸门（ok / warn / freeze）
+
+`brief --json`、`check --json`、`daily --json` 共用同一套净值质量检查
+（独立入口 `run.py data-quality --json`）：
+
+- **双源互验**：批量净值接口 vs 历史净值接口的累计净值，同日偏差
+  ≤0.3% 判 ok、≤1.5% 判 warn、>1.5% 判 freeze；
+- **陈旧度**：按参考日（今天）算滞后天数，普通基金 4/8 天、QDII 5/9 天
+  分别为 ok/warn 与 warn/freeze 边界；净值晚于参考日单独告警；
+- **异常值**：累计净值低于单位净值为 freeze；单日涨跌超 ±12% 判 warn、
+  超 ±25% 判 freeze；两路日涨跌差超 1pp 判 warn。
+
+`freeze` 的基金不会进入可执行动作，同时写入 `forbidden`；`warn` 只告警、
+不阻断。数据源整体不可用时降级为全 warn（`summary.degraded` 留原因），
+不误判为单只基金失真。
+
+## 研究闭环：基金 → 指数 → 权重股/行业
+
+`run.py map --codes <代码> --profile --json` 输出可直接消费的结构化结果：
+
+- `holdings`：最新季报前十大重仓股（jjcc 口径，含季度与截止日）；
+- `industry`：证监会行业口径的行业分布（HYPZ，季报）；
+- `secid` / `index_name`：基金跟踪指数及对应板块代码；
+- 自动取不到时 `degraded` 留原因，可用手动补丁
+  `04-研究参考/指数映射补丁.json` 补齐（格式见 `index_map.load_manual_patch()`
+  文档字符串）。
+
+重仓股/行业都是**季报口径**，不是实时持仓；权重为占基金净值百分比，
+季报可能不合计 100%。该输出供 `skills/investment-research.md` 的研究流程
+直接引用，不构成买卖建议。
+
+## 每日一键与定时
+
+`run.py daily --no-news --save` 串起 `check` + `brief`，并写
+`03-分析与复盘/auto/daily-YYYY-MM-DD.{md,json}`（一页式 Markdown + 完整 JSON）。
+退出码 0/1 可接告警。只提供脚本和 cron 示例（见私有工作区
+`skills/fund/references/daily-automation.md`），不安装 launchd/系统服务，
+也不自动交易或推送。
 
 ## 扩展钩子
 
@@ -98,13 +140,15 @@ python3 -B -m unittest discover -s tests -q
 
 # 核：fundkit 离线回归（在私有工作区）
 cd /path/to/fund-space/skills/fund/tests
-python3 -B -m unittest test_advice_safety test_data_freshness -q
+python3 -B -m unittest test_advice_safety test_data_quality \
+  test_index_map_profile test_daily test_data_freshness -q
 ```
 
 集成冒烟（需要网络与私有工作区）：
 
 ```bash
 FUND_SPACE_HOME=/path/to/fund-space python3 tools/fundkit/run.py brief --json
+FUND_SPACE_HOME=/path/to/fund-space python3 tools/fundkit/run.py daily --json --no-news
 ```
 
 ## 许可

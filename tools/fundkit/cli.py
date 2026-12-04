@@ -19,7 +19,8 @@
   why       今日涨跌归因
   scan      八维扫描明细
   pick      新建仓选品（不选已持有）
-  check     数据健康度 + 口径一致性体检
+  check     数据健康度 + 口径一致性体检（--json 输出 schema_version=1）
+  daily     每日一键：check + brief + 一页式 Markdown（cron 友好）
 
   position / market / news / thesis / guard / clock / screen / map
             薄封装，直接透传各 core 模块的原生命令
@@ -440,17 +441,25 @@ def render_brief(d, bundle):
     return "\n".join(lines)
 
 
-# ------------------------------------------------------------------ 子命令
-def cmd_brief(args):
-    bundle = collect(snapshot_date=args.date, theme=args.theme or "",
-                     with_news=not args.no_news)
+def _held_positions(daily):
+    return [p for info in (daily.get("accounts") or {}).values()
+            for p in (info.get("positions") or [])]
+
+
+def _build_brief(snapshot_date=None, theme=None, no_news=False, apply=False,
+                 no_quality=False, bundle=None):
+    """构造决策卡对象（不打印）。brief / daily 共用一个 bundle，避免重复取数。"""
+    from . import data_quality as dq
+
+    if bundle is None:
+        bundle = collect(snapshot_date=snapshot_date, theme=theme or "",
+                         with_news=not no_news)
     # 未指定主题时，用当日最强板块自动当主题（数据驱动，不预设）
-    theme = args.theme
     if not theme:
         gs = ((bundle["market"].get("sectors") or {}).get("gainers") or [])
         theme = gs[0]["name"] if gs else "半导体"
     guard = _guard(bundle["daily"])
-    thesis = _thesis(apply=args.apply)
+    thesis = _thesis(apply=apply)
     entry = entry_conditions(bundle["market"])
     mb = _brief(bundle["market"], bundle["news"], bundle["daily"], theme)
     d = decide(bundle, guard, thesis, mb, entry)
@@ -458,20 +467,48 @@ def cmd_brief(args):
     d["theme"] = theme
     d["as_of"] = bundle["clock"]["now"]
     d["clock"] = bundle["clock"]
+
+    quality = dq.assess(positions=_held_positions(bundle["daily"]),
+                        snapshot_date=bundle["daily"].get("snapshot_date"),
+                        with_cross_source=not no_quality)
+    d["data_quality"] = quality
     d["data_health"] = {
         "market_ok": bundle["market"].get("ok"),
         "stale": bundle["market"].get("stale_warnings") or [],
         "errors": bundle["market"].get("errors") or {},
         "nav_date": bundle["daily"].get("market_latest_nav_date"),
         "snapshot_date": bundle["daily"].get("snapshot_date"),
+        "quality": quality["status"],
+        "quality_frozen": quality["summary"]["frozen_codes"],
     }
+    if quality["status"] == "freeze":
+        names = "、".join(f["code"] for f in quality["funds"] if f["status"] == "freeze")
+        d["forbidden"].append(f"数据质量冻结：{names} 净值互验失败/失真，暂缓下单，先人工核对")
     d["attribution"] = (mb or {}).get("attribution")
     d["theme_judgement"] = (mb or {}).get("theme_judgement")
+    return d, bundle
+
+
+# ------------------------------------------------------------------ 子命令
+def cmd_brief(args):
+    d, bundle = _build_brief(snapshot_date=args.date, theme=args.theme,
+                             no_news=args.no_news, apply=args.apply,
+                             no_quality=getattr(args, "no_quality", False))
     if args.json:
         print(json.dumps(d, ensure_ascii=False, indent=1, default=str))
         return 0
     print(render_brief(d, bundle))
     return 0
+
+
+def cmd_daily(args):
+    """每日一键流程：体检 + 决策卡 + 一页式 Markdown。"""
+    from . import daily
+    rep = daily.run(snapshot_date=args.date, theme=args.theme,
+                    no_news=args.no_news, apply=args.apply,
+                    no_quality=getattr(args, "no_quality", False))
+    return daily.emit(rep, json_flag=args.json, md_path=getattr(args, "md", None),
+                      save_flag=getattr(args, "save", False))
 
 
 def cmd_how(args):
@@ -631,120 +668,272 @@ def cmd_scan(args):
     return 0
 
 
-def cmd_check(args):
-    """体检：数据源是否新鲜 + 口径是否自洽。"""
+def _check_report(bundle=None, quality=None):
+    """体检的机器可读版本：check --json 与 daily 共用。"""
     from . import market_source as ms
-    ok = True
-    print("═══ fund-space 体检 ═══")
+    from . import position as ps
+    from . import data_quality as dq
 
-    print("\n[1] 行情源")
-    mkt = ms.run("all")
+    report = {"schema_version": SCHEMA_VERSION,
+              "as_of": datetime.now().strftime("%Y-%m-%dT%H:%M"),
+              "ok": True, "warnings": [], "errors": [], "sections": {}}
+    sections = report["sections"]
+
+    def fail(msg):
+        report["errors"].append(msg)
+        report["ok"] = False
+
+    def warn(msg):
+        report["warnings"].append(msg)
+
+    bundle = bundle or {}
+
+    # ---- [1] 行情源
+    mkt = bundle.get("market") or ms.run("all")
+    sources = []
     for key in ("indices", "sectors", "breadth", "turnover", "global_assets"):
         node = mkt.get(key)
         meta = (node or {}).get("_meta") if isinstance(node, dict) else None
-        if isinstance(meta, dict):
-            age = (meta.get("age_seconds") or 0) / 3600
-            flag = "⚠过期" if meta.get("stale") else "✓"
-            if meta.get("stale"):
-                ok = False
-            print(f"  {key:<14} {flag} {age:.1f}h  {meta.get('reason') or ''}")
+        if not isinstance(meta, dict):
+            continue
+        item = {"key": key, "stale": bool(meta.get("stale")),
+                "age_hours": round((meta.get("age_seconds") or 0) / 3600, 1),
+                "reason": meta.get("reason") or ""}
+        sources.append(item)
+        if item["stale"]:
+            warn(f"{key} 行情过期：{item['reason'] or '原因未给出'}")
     a_rows = ((mkt.get("indices") or {}).get("a")) or []
     g_rows = ((mkt.get("global_assets") or {}).get("assets")) or []
-    print(f"  {'A股指数':<13} {'✓' if a_rows else '✗'} {len(a_rows)} 个")
-    print(f"  {'全球资产':<13} {'✓' if g_rows else '✗'} {len(g_rows)} 项")
+    errors = {k: str(v)[:120] for k, v in (mkt.get("errors") or {}).items()}
+    market_ok = bool(a_rows) and bool(g_rows) and not errors \
+        and not any(s["stale"] for s in sources)
     if not a_rows or not g_rows:
-        ok = False
-    for k, v in (mkt.get("errors") or {}).items():
-        ok = False
-        print(f"  {k:<14} ✗ {str(v)[:70]}")
+        fail("A股指数或全球资产缺失")
+    for k, v in errors.items():
+        fail(f"行情源 {k} 报错：{v}")
+    if any(s["stale"] for s in sources):
+        fail("行情源存在过期项")
+    sections["market"] = {"ok": market_ok, "sources": sources,
+                          "indices": len(a_rows), "global_assets": len(g_rows),
+                          "errors": errors}
 
-    print("\n[2] 策略口径")
+    # ---- [2] 策略口径
     strategy = _load_strategy()
+    strategy_ok = True
+    accounts = []
     for acct in ("A", "B"):
         cfg = (strategy.get("accounts") or {}).get(acct) or {}
         tgt = cfg.get("tri_buckets") or {}
+        item = {"account": acct, "capital": cfg.get("capital"),
+                "capital_ok": bool(cfg.get("capital")), "buckets_ok": None}
         if isinstance(tgt, dict) and tgt:
             s = sum(v for v in tgt.values() if isinstance(v, (int, float)))
             if s <= 1.5:                       # 以小数存储（0.36 = 36%）
                 s *= 100
-            flag = "✓" if abs(s - 100) < 0.5 else "⚠"
-            if abs(s - 100) >= 0.5:
-                ok = False
-            print(f"  {acct} 三角目标 {tgt} 合计 {s:.1f}%  {flag}")
-        if not cfg.get("capital"):
-            ok = False
-            print(f"  {acct} ⚠ 缺少 capital")
+            item["buckets"] = tgt
+            item["bucket_sum_pct"] = round(s, 1)
+            item["buckets_ok"] = abs(s - 100) < 0.5
+            if not item["buckets_ok"]:
+                strategy_ok = False
+                fail(f"{acct} 三角目标合计 {s:.1f}% 不等于 100%")
+        if not item["capital_ok"]:
+            strategy_ok = False
+            fail(f"{acct} 缺少 capital")
+        accounts.append(item)
     g = strategy.get("account_drawdown_control") or {}
-    print(f"  回撤守卫 {'已启用 v'+str(g.get('version')) if g.get('enabled') else '未启用'}")
+    sections["strategy"] = {"ok": strategy_ok, "accounts": accounts,
+                            "guard_enabled": bool(g.get("enabled")),
+                            "guard_version": g.get("version")}
 
-    print("\n[2.1] 稳定增长规则")
+    # ---- [2.1] 稳定增长规则
     sg = strategy.get("stable_growth_rules") or {}
+    stable = {"present": bool(sg)}
     if not sg:
-        ok = False
-        print("  ⚠ 缺少 stable_growth_rules")
+        strategy_ok = False
+        fail("缺少 stable_growth_rules")
     else:
-        rb = sg.get("risk_budget") or {}
+        rbc = sg.get("risk_budget") or {}
+        stable["risk_budget"] = {
+            "max_single_risk_contrib_pct": rbc.get("max_single_risk_contrib_pct"),
+            "max_high_vol_weight_pct": rbc.get("max_high_vol_weight_pct"),
+        }
+        vols, missing_vol = [], []
         for acct in ("A", "B"):
             vt = ((strategy.get("accounts", {}).get(acct) or {}).get("stable_growth") or {}).get(
                 "vol_target_pct")
-            print(f"  {acct} 目标波动 {vt}%｜单只风险贡献上限 "
-                  f"{rb.get('max_single_risk_contrib_pct')}%｜高波动权重上限 "
-                  f"{rb.get('max_high_vol_weight_pct')}%")
+            vols.append({"account": acct, "vol_target_pct": vt})
             if not vt:
-                ok = False
-                print(f"  ⚠ {acct} 缺少 vol_target_pct")
+                missing_vol.append(acct)
+        stable["vol_targets"] = vols
+        if missing_vol:
+            strategy_ok = False
+            fail(f"{'/'.join(missing_vol)} 缺少 vol_target_pct")
         tiers = ((sg.get("take_profit_ladder") or {}).get("tiers") or [])
         mono = all(tiers[i]["ret_pct"] < tiers[i + 1]["ret_pct"]
                    and tiers[i]["keep_pct"] > tiers[i + 1]["keep_pct"]
                    for i in range(len(tiers) - 1))
-        print(f"  止盈阶梯 {len(tiers)} 档 {'✓ 单调' if mono else '⚠ 阈值或保留比例非单调'}")
+        stable["take_profit_tiers"] = len(tiers)
+        stable["tiers_monotonic"] = mono
         if not mono:
-            ok = False
+            strategy_ok = False
+            fail("止盈阶梯阈值或保留比例非单调")
         pend = sg.get("pending_confirmation") or []
-        print(f"  待签字 {len(pend)} 项"
-              + (f"：{'、'.join(p.get('id', '?') for p in pend)}" if pend else ""))
-
-        # 决策层参数：这几个键缺一个，risk 就会退回「只诊断不给单子」的老行为
+        stable["pending_confirmation"] = [p.get("id", "?") for p in pend]
         dl = sg.get("decision_layer") or {}
         cd = sg.get("capital_deployment") or {}
-        mtp, mfloor = rb.get("min_trade_pct"), rb.get("min_trade_floor_yuan")
+        mtp, mfloor = rbc.get("min_trade_pct"), rbc.get("min_trade_floor_yuan")
         buf = cd.get("equity_add_vol_buffer_pp")
-        if dl.get("order"):
-            print(f"  决策层 优先级 {len(dl['order'])} 级（P0→P{len(dl['order']) - 1}）"
-                  f"｜最小交易额 max(¥{mfloor}, 本金×{mtp}%)"
-                  f"｜加权益需波动余量 {buf}pp")
-        else:
-            ok = False
-            print("  ⚠ 缺少 decision_layer：risk 不会生成订单，只会给并列建议")
-        for k, v in (("min_trade_pct", mtp), ("min_trade_floor_yuan", mfloor),
-                     ("equity_add_vol_buffer_pp", buf)):
-            if v is None:
-                ok = False
-                print(f"  ⚠ 缺少 {k}")
+        stable["decision_layer"] = {"order_levels": len(dl.get("order") or []),
+                                    "min_trade_pct": mtp,
+                                    "min_trade_floor_yuan": mfloor,
+                                    "equity_add_vol_buffer_pp": buf}
+        if not dl.get("order"):
+            strategy_ok = False
+            fail("缺少 decision_layer：risk 不会生成订单，只会给并列建议")
+        missing_keys = [k for k, v in (("min_trade_pct", mtp),
+                                       ("min_trade_floor_yuan", mfloor),
+                                       ("equity_add_vol_buffer_pp", buf)) if v is None]
+        if missing_keys:
+            strategy_ok = False
+            fail("缺少参数：" + "、".join(missing_keys))
+    sections["strategy"]["ok"] = strategy_ok
+    sections["stable_growth"] = stable
 
-    print("\n[3] 判断台账")
-    if paths.ledger_path().exists():
+    # ---- [3] 判断台账
+    ledger = {"exists": paths.ledger_path().exists()}
+    if ledger["exists"]:
         with open(paths.ledger_path(), encoding="utf-8") as f:
             lg = json.load(f)
-        print(f"  论点 {len(lg.get('theses', []))} 条｜变更 {len(lg.get('changes', []))} 条"
-              f"｜待办 {len([p for p in lg.get('pending_actions', []) if p.get('status') != '已执行'])} 条")
+        ledger.update({
+            "theses": len(lg.get("theses", [])),
+            "changes": len(lg.get("changes", [])),
+            "pending": len([p for p in lg.get("pending_actions", [])
+                            if p.get("status") != "已执行"]),
+        })
     else:
-        ok = False
-        print("  ✗ 台账缺失")
+        fail("判断台账缺失")
+    sections["ledger"] = ledger
 
-    print("\n[4] 快照一致性")
-    from . import position as ps
-    daily = ps.run()
-    snap = daily.get("snapshot_date")
-    navd = daily.get("market_latest_nav_date")
-    print(f"  快照 {snap}｜最新净值 {navd}")
+    # ---- [4] 快照一致性
+    daily = bundle.get("daily") or ps.run()
     stale_pos = [p for info in (daily.get("accounts") or {}).values()
                  for p in (info.get("positions") or []) if p.get("nav_stale")]
+    sections["snapshot"] = {"snapshot_date": daily.get("snapshot_date"),
+                            "nav_date": daily.get("market_latest_nav_date"),
+                            "stale_positions": len(stale_pos)}
     if stale_pos:
-        print(f"  ⚠ {len(stale_pos)} 只持仓净值滞后（QDII 正常现象，但判定会冻结）")
+        warn(f"{len(stale_pos)} 只持仓净值滞后（QDII 正常现象，但判定会冻结）")
 
-    print("\n结果:", "通过" if ok else "存在告警")
-    return 0 if ok else 1
+    # ---- [5] 净值质量（双源互验 / 陈旧度 / 异常值）
+    if quality is None:
+        quality = dq.assess(positions=_held_positions(daily),
+                            snapshot_date=daily.get("snapshot_date"))
+    sections["data_quality"] = quality
+    if quality["status"] == "freeze":
+        fail("净值质量 freeze：" + "、".join(quality["summary"]["frozen_codes"]))
+    elif quality["status"] == "warn":
+        warn("净值质量 warn：" + "、".join(quality["summary"]["warn_codes"]))
+    return report
+
+
+def _render_check(rep):
+    from . import data_quality as dq
+
+    s = rep["sections"]
+    lines = ["═══ fund-space 体检 ═══", "", "[1] 行情源"]
+    market = s.get("market") or {}
+    for src in market.get("sources") or []:
+        lines.append(f"  {src['key']:<14} {'⚠过期' if src['stale'] else '✓'} "
+                     f"{src['age_hours']:.1f}h  {src['reason']}")
+    lines.append(f"  {'A股指数':<13} {'✓' if market.get('indices') else '✗'} "
+                 f"{market.get('indices', 0)} 个")
+    lines.append(f"  {'全球资产':<13} {'✓' if market.get('global_assets') else '✗'} "
+                 f"{market.get('global_assets', 0)} 项")
+    for k, v in (market.get("errors") or {}).items():
+        lines.append(f"  {k:<14} ✗ {v[:70]}")
+
+    lines.append("")
+    lines.append("[2] 策略口径")
+    for item in s.get("strategy", {}).get("accounts") or []:
+        if item.get("buckets"):
+            lines.append(f"  {item['account']} 三角目标 {item['buckets']} "
+                         f"合计 {item['bucket_sum_pct']:.1f}%  "
+                         f"{'✓' if item.get('buckets_ok') else '⚠'}")
+        if not item.get("capital_ok"):
+            lines.append(f"  {item['account']} ⚠ 缺少 capital")
+    st = s.get("strategy") or {}
+    lines.append("  回撤守卫 " + (f"已启用 v{st.get('guard_version')}"
+                                   if st.get("guard_enabled") else "未启用"))
+
+    lines.append("")
+    lines.append("[2.1] 稳定增长规则")
+    stable = s.get("stable_growth") or {}
+    if not stable.get("present"):
+        lines.append("  ⚠ 缺少 stable_growth_rules")
+    else:
+        rbc = stable.get("risk_budget") or {}
+        for v in stable.get("vol_targets") or []:
+            lines.append(f"  {v['account']} 目标波动 {v.get('vol_target_pct')}%｜"
+                         f"单只风险贡献上限 {rbc.get('max_single_risk_contrib_pct')}%｜"
+                         f"高波动权重上限 {rbc.get('max_high_vol_weight_pct')}%")
+            if not v.get("vol_target_pct"):
+                lines.append(f"  ⚠ {v['account']} 缺少 vol_target_pct")
+        if "take_profit_tiers" in stable:
+            lines.append(f"  止盈阶梯 {stable['take_profit_tiers']} 档 "
+                         f"{'✓ 单调' if stable.get('tiers_monotonic') else '⚠ 阈值或保留比例非单调'}")
+        pend = stable.get("pending_confirmation") or []
+        lines.append(f"  待签字 {len(pend)} 项" + (f"：{'、'.join(pend)}" if pend else ""))
+        dl = stable.get("decision_layer") or {}
+        if dl.get("order_levels"):
+            n = dl["order_levels"]
+            lines.append(f"  决策层 优先级 {n} 级（P0→P{n - 1}）"
+                         f"｜最小交易额 max(¥{dl.get('min_trade_floor_yuan')}, "
+                         f"本金×{dl.get('min_trade_pct')}%)"
+                         f"｜加权益需波动余量 {dl.get('equity_add_vol_buffer_pp')}pp")
+        else:
+            lines.append("  ⚠ 缺少 decision_layer：risk 不会生成订单，只会给并列建议")
+        for k in ("min_trade_pct", "min_trade_floor_yuan", "equity_add_vol_buffer_pp"):
+            if dl.get(k) is None:
+                lines.append(f"  ⚠ 缺少 {k}")
+
+    lg = s.get("ledger") or {}
+    lines.append("")
+    lines.append("[3] 判断台账")
+    if lg.get("exists"):
+        lines.append(f"  论点 {lg.get('theses', 0)} 条｜变更 {lg.get('changes', 0)} 条"
+                     f"｜待办 {lg.get('pending', 0)} 条")
+    else:
+        lines.append("  ✗ 台账缺失")
+
+    snap = s.get("snapshot") or {}
+    lines.append("")
+    lines.append("[4] 快照一致性")
+    lines.append(f"  快照 {snap.get('snapshot_date')}｜最新净值 {snap.get('nav_date')}")
+    if snap.get("stale_positions"):
+        lines.append(f"  ⚠ {snap['stale_positions']} 只持仓净值滞后"
+                     f"（QDII 正常现象，但判定会冻结）")
+
+    quality = s.get("data_quality") or {}
+    if quality:
+        lines.append("")
+        lines.append("[5] 净值质量")
+        for ln in dq.render(quality).splitlines():
+            lines.append("  " + ln)
+
+    lines.append("")
+    extra = f"（警告 {len(rep.get('warnings') or [])}）" if rep.get("warnings") else ""
+    lines.append("结果: " + ("通过" if rep.get("ok") else "存在告警") + extra)
+    return "\n".join(lines)
+
+
+def cmd_check(args):
+    """体检：数据源是否新鲜 + 口径是否自洽 + 净值质量。"""
+    rep = _check_report()
+    if getattr(args, "json", False):
+        print(json.dumps(rep, ensure_ascii=False, indent=1, default=str))
+    else:
+        print(_render_check(rep))
+    return 0 if rep["ok"] else 1
 
 
 def cmd_risk(args):
@@ -798,7 +987,19 @@ def main():
     p.add_argument("--theme", default=None, help="要判定的热点主题（默认取当日最强板块）")
     p.add_argument("--apply", action="store_true", help="把命中的触发器写回台账")
     p.add_argument("--no-news", action="store_true", help="跳过新闻抓取（更快）")
+    p.add_argument("--no-quality", action="store_true", help="跳过净值双源互验（更快）")
     p.set_defaults(func=cmd_brief)
+
+    p = sub.add_parser("daily", help="每日一键：体检 + 决策卡 + 一页式报告")
+    common(p)
+    p.add_argument("--theme", default=None, help="判定主题（默认当日最强板块）")
+    p.add_argument("--no-news", action="store_true", help="跳过新闻抓取")
+    p.add_argument("--apply", action="store_true", help="把命中的触发器写回台账")
+    p.add_argument("--no-quality", action="store_true", help="跳过净值双源互验")
+    p.add_argument("--md", default=None, help="另写 Markdown 到指定路径")
+    p.add_argument("--save", action="store_true",
+                   help="写 03-分析与复盘/auto/daily-YYYY-MM-DD.{md,json}")
+    p.set_defaults(func=cmd_daily)
 
     p = sub.add_parser("how", help="金额级调仓表")
     common(p)
@@ -845,7 +1046,8 @@ def main():
         ("clock", "session_clock.py", "时间门"),
         ("pick", "fund_screen.py", "选品筛选（新建仓）"),
         ("screen", "fund_screen.py", "选品筛选（pick 的别名）"),
-        ("map", "index_map.py", "跟踪指数映射"),
+        ("map", "index_map.py", "跟踪指数映射（加 --profile 看权重股/行业）"),
+        ("data-quality", "data_quality.py", "净值质量闸门（双源互验）"),
     ):
         p = sub.add_parser(name, help=f"透传：{hint}")
         p.set_defaults(passthrough=mod)

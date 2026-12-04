@@ -14,6 +14,8 @@ fund_source — 基金数据源统一层（天天基金 / 东方财富）
   5. 规模变动          F10 gmbd         （亿元，用于清盘风险判定）
   6. 持有人结构        F10 cyrq         （机构占比）
   7. 赎回费率          F10 jjfl         （持有期档位）
+  8. 重仓股            F10 jjcc         （基金 → 权重股，季报口径）
+  9. 行业配置          F10 HYPZ         （证监会行业口径的行业分布）
 
 CLI：
     python fund_source.py nav      --codes 123401,123402
@@ -45,6 +47,9 @@ API = {
     "scale": "https://fundf10.eastmoney.com/FundArchivesDatas.aspx?type=gmbd&code={code}",
     "holders": "https://fundf10.eastmoney.com/FundArchivesDatas.aspx?type=cyrq&code={code}",
     "fee_page": "https://fundf10.eastmoney.com/jjfl_{code}.html",
+    "holdings": "https://fundf10.eastmoney.com/FundArchivesDatas.aspx"
+                "?type=jjcc&code={code}&topline={top}&year=&month=",
+    "industry": "https://api.fund.eastmoney.com/f10/HYPZ/?fundCode={code}&year=",
     "rank": "https://fund.eastmoney.com/data/rankhandler.aspx?op=ph&dt=kf&ft={ft}"
             "&sc={sc}&st=desc&pi={pi}&pn={pn}&dx=1&fl=0&pr=&tp=0&sh=&fff=1&fsdm=0",
 }
@@ -140,7 +145,11 @@ def fetch_batch_nav(codes):
 
 # ------------------------------------------------------------------ 2. 历史净值
 def fetch_history(code, use_cache=True, refresh=False):
-    """累计净值序列 → {'series': [[date, nav], ...]}，按净值日期缓存"""
+    """累计净值序列 → {'series': [[date, nav], ...], 'chg': {date: pct}}，按净值日期缓存
+
+    'chg' 是同日单日涨跌幅（单位净值口径的 equityReturn），用于数据质量模块
+    做「两路日涨跌互验」。老缓存没有这个键时按缺失处理，不强制刷新。
+    """
     if use_cache and not refresh:
         c = cache_load(code)
         if c and c.get("series"):
@@ -153,6 +162,19 @@ def fetch_history(code, use_cache=True, refresh=False):
     ser = sorted((p[0], p[1]) for p in pts if p[1] is not None and p[1] > 0)
     payload = {"series": [[datetime.fromtimestamp(x / 1000).strftime("%Y-%m-%d"), y]
                           for x, y in ser]}
+    # 单日涨跌（可选字段；解析失败不影响净值序列本身）
+    chg = {}
+    m2 = re.search(r"Data_netWorthTrend = (\[.*?\]);", raw)
+    if m2:
+        try:
+            for p in json.loads(m2.group(1)):
+                if p.get("equityReturn") is not None:
+                    d = datetime.fromtimestamp(p["x"] / 1000).strftime("%Y-%m-%d")
+                    chg[d] = round(float(p["equityReturn"]), 2)
+        except (ValueError, KeyError, TypeError):
+            chg = {}
+    if chg:
+        payload["chg"] = chg
     if payload["series"]:
         cache_save(code, payload)
     return payload
@@ -262,7 +284,100 @@ def fetch_redemption_fee(code):
     return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", m.group(1))).strip()[:140]
 
 
-# ------------------------------------------------------------------ 8. 风险指标
+# ------------------------------------------------------------------ 8. 重仓股 / 行业配置
+def _strip_tags(html):
+    return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", html)).strip()
+
+
+def _num_text(s):
+    try:
+        return float(str(s).replace(",", "").replace("%", "").strip())
+    except (TypeError, ValueError):
+        return None
+
+
+def fetch_fund_holdings(code, top=10):
+    """基金重仓股（季报口径）→ {'quarter','as_of','rows':[{stock_code,stock_name,weight_pct,mv_wan}]}
+
+    只取最新一期（接口返回的第一个季度表）。取不到返回 None，由上层显式降级。
+    """
+    raw = http_get(API["holdings"].format(code=code, top=top),
+                   referer=f"https://fundf10.eastmoney.com/ccmx_{code}.html")
+    m = re.search(r'content:"(.*?)"\s*[,}]', raw, re.S)
+    if not m:
+        return None
+    content = m.group(1)
+
+    h = re.search(r"(\d{4})年(\d)季度股票投资明细", content)
+    quarter = f"{h.group(1)}-{h.group(2)}" if h else None
+    a = re.search(r"截止至：[^<]*<font[^>]*>(\d{4}-\d{2}-\d{2})</font>", content)
+    as_of = a.group(1) if a else None
+
+    # 列序以表头为准（不同基金/季度列数不完全一致）
+    head = re.search(r"<thead>(.*?)</thead>", content, re.S)
+    headers = [_strip_tags(x) for x in re.findall(r"<th[^>]*>(.*?)</th>", head.group(1), re.S)] \
+        if head else []
+
+    def col(*names, default=None):
+        for i, title in enumerate(headers):
+            for n in names:
+                if n in title.replace(" ", ""):
+                    return i
+        return default
+
+    i_code = col("股票代码", default=1)
+    i_name = col("股票名称", default=2)
+    i_w = col("占净值比例", default=6)
+    i_mv = col("持仓市值", default=8)
+
+    body_m = re.search(r"<tbody>(.*?)</tbody>", content, re.S)
+    body = body_m.group(1) if body_m else content
+    rows = []
+    for tr in re.findall(r"<tr>(.*?)</tr>", body, re.S):
+        tds = [_strip_tags(x) for x in re.findall(r"<td[^>]*>(.*?)</td>", tr, re.S)]
+        if len(tds) <= max(i_code, i_name, i_w):
+            continue
+        mc = re.search(r"\d{6}", tds[i_code])
+        w = _num_text(tds[i_w])
+        if not tds[i_name] or w is None:
+            continue
+        rows.append({
+            "stock_code": mc.group(0) if mc else tds[i_code],
+            "stock_name": tds[i_name],
+            "weight_pct": w,
+            "mv_wan": _num_text(tds[i_mv]) if len(tds) > i_mv else None,
+        })
+    if not rows:
+        return None
+    return {"quarter": quarter, "as_of": as_of, "rows": rows}
+
+
+def fetch_industry_alloc(code):
+    """基金行业配置（证监会行业口径）→ {'quarter','as_of','rows':[{industry,weight_pct,mv_wan}]}
+
+    数据来自天天基金 F10 HYPZ 接口；季报口径，非实时行业暴露。
+    """
+    raw = http_get(API["industry"].format(code=code),
+                   referer=f"https://fundf10.eastmoney.com/hytz_{code}.html")
+    data = json.loads(raw)
+    quarters = ((data.get("Data") or {}).get("QuarterInfos") or [])
+    if not quarters:
+        return None
+    q0 = quarters[0]
+    rows = []
+    for x in q0.get("HYPZInfo") or []:
+        w = _num_text(x.get("ZJZBL"))
+        if not x.get("HYMC") or w is None:
+            continue
+        rows.append({"industry": x.get("HYMC"), "weight_pct": w,
+                     "mv_wan": _num_text(x.get("SZDesc"))})
+    if not rows:
+        return None
+    rows.sort(key=lambda r: r["weight_pct"], reverse=True)
+    return {"quarter": q0.get("Quarter"), "as_of": q0.get("JZRQ"), "rows": rows}
+
+
+# ------------------------------------------------------------------ 9. 风险指标
 def risk_metrics(code, years=(1, 3)):
     """基于累计净值自算：年化收益 / 最大回撤 / 年化波动 / 夏普 / Calmar"""
     hist = fetch_history(code)
@@ -301,7 +416,7 @@ def risk_metrics(code, years=(1, 3)):
     return out
 
 
-# ------------------------------------------------------------------ 9. 排行池
+# ------------------------------------------------------------------ 10. 排行池
 def fetch_universe(ftypes=("zq", "zs"), sorts=("1nzf", "qjzf", "3nzf", "1yzf"),
                    per_sort=200, pages=1):
     """多排序取并集 → {code: name}"""
@@ -333,7 +448,7 @@ def main():
     import argparse
     ap = argparse.ArgumentParser(description="fund-source 基金数据源统一层")
     ap.add_argument("action", choices=["nav", "profile", "scale", "history", "compare",
-                                        "holders", "fee", "universe"])
+                                        "holders", "fee", "universe", "holdings", "industry"])
     ap.add_argument("--codes", default="", help="逗号分隔的基金代码")
     ap.add_argument("--code", default="", help="单个基金代码")
     ap.add_argument("--type", default="zq", help="universe: 基金大类 zq=债券型 zs=指数型")
@@ -372,6 +487,10 @@ def main():
             throttle()
     elif args.action == "universe":
         out = fetch_universe(ftypes=(args.type,))
+    elif args.action == "holdings":
+        out = {c: fetch_fund_holdings(c) for c in codes}
+    elif args.action == "industry":
+        out = {c: fetch_industry_alloc(c) for c in codes}
     else:
         out = {}
 
