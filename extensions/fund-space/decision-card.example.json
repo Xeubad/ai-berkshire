@@ -1,0 +1,95 @@
+{
+  "schema_version": 1,
+  "as_of": "2026-01-05 14:30",
+  "clock": {
+    "now": "2026-01-05 14:30",
+    "weekday_cn": "周一",
+    "markets": {
+      "A股": "盘中",
+      "美股": "休市"
+    },
+    "next_data_change": "2026-01-05 15:00"
+  },
+  "accounts": {
+    "A": {
+      "label": "示例账户A",
+      "capital": 10000.0,
+      "mv_current": 4200.0,
+      "cash": 5800.0,
+      "cash_pct": 58.0,
+      "weighted_ret": -6.4,
+      "day_pnl": 12.3,
+      "nearest_stop": {
+        "code": "123456",
+        "name": "示例宽基指数基金",
+        "ret_pct": -12.5,
+        "distance_pp": 7.5
+      },
+      "stop_breached": []
+    },
+    "B": {
+      "label": "示例账户B",
+      "capital": 8000.0,
+      "mv_current": 5200.0,
+      "cash": 2800.0,
+      "cash_pct": 35.0,
+      "weighted_ret": -9.1,
+      "day_pnl": -5.6,
+      "nearest_stop": {
+        "code": "654321",
+        "name": "示例主题基金",
+        "ret_pct": -18.2,
+        "distance_pp": 1.8
+      },
+      "stop_breached": []
+    }
+  },
+  "actions": [
+    {
+      "acct": "B",
+      "code": "654321",
+      "action": "赎回",
+      "amount": 1200.0,
+      "nav_date": "2026-01-05",
+      "reason": "触发止损线 -20%（按累计净值滚动口径，未冻结）",
+      "urgency": "P0",
+      "status": "待人工核对",
+      "target": "示例主题基金"
+    }
+  ],
+  "forbidden": [
+    "B：不得摊平 示例主题基金（破线标的不补仓）",
+    "A：净值缺失的持仓不得加仓"
+  ],
+  "data_health": {
+    "snapshot_date": "2026-01-04",
+    "nav_date": "2026-01-05",
+    "market_ok": true,
+    "stale": [],
+    "errors": []
+  },
+  "guard": {
+    "A": {
+      "armed": false,
+      "note": "账户处于浮亏区间，规则先不激活"
+    },
+    "B": {
+      "armed": false,
+      "note": "账户处于浮亏区间，规则先不激活"
+    }
+  },
+  "thesis": {
+    "hits": [],
+    "pending": 2
+  },
+  "entry": {
+    "conditions": [],
+    "hit": 0,
+    "first_batch_ready": false
+  },
+  "attribution": {
+    "top_sectors": [],
+    "note": "示例数据"
+  },
+  "one_liner": "先处理止损，其余不动。"
+}

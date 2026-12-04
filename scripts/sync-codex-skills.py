@@ -89,19 +89,46 @@ def codex_body(name: str, source_name: str, source_text: str) -> str:
     return note + body.rstrip() + "\n"
 
 
+def parse_args(argv: list[str]) -> tuple[bool, list[str]]:
+    check = False
+    only: list[str] = []
+    i = 0
+    while i < len(argv):
+        arg = argv[i]
+        if arg == "--check":
+            check = True
+            i += 1
+        elif arg == "--only":
+            if i + 1 >= len(argv):
+                raise SystemExit("--only 需要一个或多个技能名（逗号分隔）")
+            only.extend(part.strip() for part in argv[i + 1].split(",") if part.strip())
+            i += 2
+        elif arg.startswith("--only="):
+            only.extend(part.strip() for part in arg[len("--only="):].split(",") if part.strip())
+            i += 1
+        else:
+            raise SystemExit(f"Unknown argument(s): {arg}")
+    return check, only
+
+
 def main() -> None:
-    check = "--check" in sys.argv[1:]
-    unknown_args = [arg for arg in sys.argv[1:] if arg != "--check"]
-    if unknown_args:
-        joined = ", ".join(unknown_args)
-        raise SystemExit(f"Unknown argument(s): {joined}")
+    check, only = parse_args(sys.argv[1:])
 
     if not check:
         CODEX_SKILLS.mkdir(exist_ok=True)
 
+    sources = sorted(CLAUDE_SKILLS.glob("*.md"))
+    if only:
+        known = {source.stem for source in sources}
+        missing = sorted(set(only) - known)
+        if missing:
+            raise SystemExit(f"Unknown skill(s): {', '.join(missing)}")
+        selected = set(only)
+        sources = [source for source in sources if source.stem in selected]
+
     count = 0
     stale: list[str] = []
-    for source in sorted(CLAUDE_SKILLS.glob("*.md")):
+    for source in sources:
         name = source.stem
         source_text = source.read_text(encoding="utf-8")
         target_dir = CODEX_SKILLS / name

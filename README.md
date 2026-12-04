@@ -196,7 +196,7 @@ AI Berkshire 确保：**同样的输入 → 结构一致、深度一致的输出
 
 ---
 
-## Skills 一览（22个）
+## Skills 一览（23个）
 
 ### 🔬 深度研究类
 
@@ -236,6 +236,7 @@ AI Berkshire 确保：**同样的输入 → 结构一致、深度一致的输出
 | [`/portfolio-review`](skills/portfolio-review.md) | 组合管理与优化 | 从"研究公司"升级到"管理组合"——仓位、集中度、再平衡 |
 | [`/thesis-tracker`](skills/thesis-tracker.md) | 投资论文追踪 | 买入后的纪律系统：持续跟踪论文是否被证伪 |
 | [`/thesis-drift`](skills/thesis-drift.md) | 投资论文漂移检测 | 对比两份论文/报告，区分事实变化、估值变化与措辞变化 |
+| [`/fund-portfolio`](skills/fund-portfolio.md) | 基金组合双账户决策卡 | 一条命令输出分账户决策卡：止损、风险预算、回撤守卫、数据体检 |
 | [`/news-pulse`](skills/news-pulse.md) | 股价异动快速归因 | 股价大涨/大跌时10分钟搞清"发生了什么" |
 
 ### 🧠 思维工具类

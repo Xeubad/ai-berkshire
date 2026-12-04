@@ -34,6 +34,19 @@
 
 同时检查是否存在已有的组合文件（`reports/portfolio-latest.md`），如有则读取并更新。
 
+#### 基金模式（可选分支）
+
+当输入提到基金、双账户或 `fundkit` 时，改用确定性引擎，不按个股流程分析：
+
+1. 运行 `FUND_SPACE_HOME=/path/to/fund-space python3 tools/fundkit/run.py brief --json`，
+   以及 `check` / `risk` / `guard`，一次拿全分账户数据。
+2. 按账户输出复盘卡：仓位结构（桶/现金）、止损触发与最近距离、风险预算、
+   回撤守卫状态、数据新鲜度。每账户独立分母，不合并。
+3. 动作只引用引擎给出的金额与净值日期；缺数据一律写「未覆盖」，不估算。
+4. 日常决策用 `/fund-portfolio`；本技能只做组合层的周期性复盘。
+5. **隐私**：基金金额、份额、账户名与真实代码只留在私有工作区；
+   写入 `reports/portfolio-latest.md` 的内容只允许百分比与规则结论。
+
 ### 第二步：获取最新数据
 
 使用 Task 工具启动后台 Agent，通过 WebSearch 为每个持仓并行获取：
