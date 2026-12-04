@@ -355,9 +355,11 @@ def render_brief(d, bundle):
     if mkt.get("stale_warnings"):
         stale += [w["block"] for w in mkt["stale_warnings"] if w["block"] not in stale]
     errs = list((mkt.get("errors") or {}).keys())
+    nav_deg = daily.get("net_degraded") or []
     lines.append(f"数据  净值至 {daily.get('market_latest_nav_date') or '—'}"
                  f"｜快照 {daily.get('snapshot_date') or '—'}"
                  f"｜过期 {len(set(stale))}｜异常 {len(errs)}"
+                 f"｜取数降级 {len(nav_deg)}"
                  + (f" ⚠ {'/'.join(sorted(set(stale)))[:60]}" if stale else ""))
 
     # 市场
@@ -480,6 +482,7 @@ def _build_brief(snapshot_date=None, theme=None, no_news=False, apply=False,
         "snapshot_date": bundle["daily"].get("snapshot_date"),
         "quality": quality["status"],
         "quality_frozen": quality["summary"]["frozen_codes"],
+        "nav_degraded": bundle["daily"].get("net_degraded") or [],
     }
     if quality["status"] == "freeze":
         names = "、".join(f["code"] for f in quality["funds"] if f["status"] == "freeze")

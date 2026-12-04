@@ -45,11 +45,10 @@ CLI
 
 import json
 import os
-import ssl
 import sys
 import time
-import urllib.request
 
+from . import net
 from . import paths
 
 # 本地快照缓存目录（与 fund-data skill 同一套思路：接口挂了用最近一次成功数据）
@@ -154,25 +153,14 @@ US_INDICES = [
 ]
 HK_INDICES = [("rt_hkHSI", "恒生指数")]
 
-_ctx = ssl.create_default_context()
-
-
 # ------------------------------------------------------------------ 基础工具
 def _get(url, referer=None, encoding="utf-8", timeout=15, retry=2):
-    last = None
-    for i in range(retry):
-        try:
-            headers = {"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)"}
-            if referer:
-                headers["Referer"] = referer
-            req = urllib.request.Request(url, headers=headers)
-            with urllib.request.urlopen(req, context=_ctx, timeout=timeout) as r:
-                return r.read().decode(encoding, errors="replace")
-        except Exception as e:
-            last = e
-            if i < retry - 1:
-                time.sleep(1.0 * (i + 1))
-    raise last
+    """GET 文本。超时/重试/退避统一走 ``net``（connect 5s，read 用 timeout）。"""
+    headers = {"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)"}
+    if referer:
+        headers["Referer"] = referer
+    return net.fetch_text(url, headers=headers, timeout=timeout,
+                          retries=max(0, retry - 1), encoding=encoding)
 
 
 def _num(v):

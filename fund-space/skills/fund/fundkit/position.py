@@ -27,10 +27,7 @@ import json
 import math
 import os
 import re
-import ssl
 import sys
-import time
-import urllib.request
 import zipfile
 from xml.etree import ElementTree as ET
 
@@ -40,8 +37,6 @@ EPOCH = datetime.datetime(1899, 12, 30)
 
 # 取数统一走 skill 层，禁止在本文件手写请求（口径与限流策略的唯一真源）
 from . import fund_source as fs  # noqa: E402
-
-_ctx = ssl.create_default_context()
 
 
 # ================================================================ 板块联动
@@ -590,10 +585,13 @@ def run(snapshot_date=None, accounts=None, offline=False, strategy=None):
     # --- 取行情：一次批量拿最新净值 + 缓存补历史锚点 ---
     codes = sorted({h["code"] for h in holdings if h["code"]})
     navinfo = {}
+    # 网络降级留痕：任何取数失败都写进输出，供 brief/check/daily 展示原因
+    net_degraded = []
     if not offline:
         try:
             navinfo = fetch_batch_nav(strategy, codes)
         except Exception as e:
+            net_degraded.append(f"批量净值：{str(e)[:160]}")
             print(f"[warn] 批量净值获取失败，降级为缓存: {e}", file=sys.stderr)
 
     # 为每只基金补「快照日净值」锚点（用于推算当前收益率）
@@ -608,6 +606,7 @@ def run(snapshot_date=None, accounts=None, offline=False, strategy=None):
                     if hist:
                         save_cache(strategy, code, hist)
                 except Exception as e:
+                    net_degraded.append(f"{code} 历史净值：{str(e)[:120]}")
                     print(f"[warn] {code} 历史净值刷新失败: {e}", file=sys.stderr)
 
     for h in holdings:
@@ -636,6 +635,7 @@ def run(snapshot_date=None, accounts=None, offline=False, strategy=None):
                         navinfo[code] = {"nav_acc": hist["series"][-1][1],
                                           "date": hist["series"][-1][0], "chg": None}
             except Exception as e:
+                net_degraded.append(f"{code} 历史净值：{str(e)[:120]}")
                 print(f"[warn] {code} 历史净值获取失败: {e}", file=sys.stderr)
 
     # 离线模式：用缓存里的最后一条净值充当「最新净值」，否则滚动计算无从谈起
@@ -700,6 +700,7 @@ def run(snapshot_date=None, accounts=None, offline=False, strategy=None):
         "snapshot_date": snap_date,
         "market_latest_nav_date": market_latest,
         "market_health": market_health,
+        "net_degraded": net_degraded,
         "sector_today": sector_today,
         "accounts": results,
         "events": events,

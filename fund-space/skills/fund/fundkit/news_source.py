@@ -25,20 +25,17 @@ import html
 import json
 import os
 import re
-import ssl
 import sys
 import time
-import urllib.request
 import zipfile
 from xml.etree import ElementTree as ET
 
+from . import net
 from . import paths
 
 LEDGER = str(paths.holdings_path())
 SS = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
 EPOCH = datetime.datetime(1899, 12, 30)
-
-_ctx = ssl.create_default_context()
 
 UA = ("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
       "(KHTML, like Gecko) Chrome/120 Safari/537.36")
@@ -106,19 +103,11 @@ STOPWORDS = {"混合", "指数", "基金", "股票", "债券", "联接", "发起
 
 
 def http_get(url, headers=None, timeout=15, retry=2):
+    """GET 文本。超时/重试/退避统一走 ``net``（connect 5s，read 用 timeout）。"""
     hd = {"User-Agent": UA}
     hd.update(headers or {})
-    last = None
-    for i in range(retry):
-        try:
-            req = urllib.request.Request(url, headers=hd)
-            with urllib.request.urlopen(req, context=_ctx, timeout=timeout) as r:
-                return r.read().decode("utf-8", errors="replace")
-        except Exception as e:
-            last = e
-            if i < retry - 1:
-                time.sleep(1.0)
-    raise last
+    return net.fetch_text(url, headers=hd, timeout=timeout,
+                          retries=max(0, retry - 1))
 
 
 def clean(t, limit=90):

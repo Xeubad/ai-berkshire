@@ -29,13 +29,12 @@ import json
 import math
 import os
 import re
-import ssl
 import statistics
 import sys
 import time
-import urllib.request
 from datetime import datetime, timedelta
 
+from . import net
 from . import paths
 
 # ------------------------------------------------------------------ 常量
@@ -62,25 +61,20 @@ REFERER = "https://fund.eastmoney.com/"
 RATE_LIMIT = {"max_concurrency": 5, "min_interval_ms": 200, "retry": 3}
 CACHE_DIR = str(paths.cache_dir())
 
-_ctx = ssl.create_default_context()
-
 
 # ------------------------------------------------------------------ 底层
-def http_get(url, referer=REFERER, timeout=25, retry=None):
-    retry = retry or RATE_LIMIT["retry"]
+def http_get(url, referer=REFERER, timeout=None, retry=None):
+    """唯一取数出口。
+
+    - connect 5s / read 20s（``timeout`` 可覆盖 read），见 ``net.config()``；
+    - 共 ``retry`` 次尝试（默认 3），指数退避；HTTP 4xx 不重试；
+    - 失败抛 ``net.HttpError``，消息含分类与尝试次数，供上层写进 degraded。
+    """
+    attempts = retry or RATE_LIMIT["retry"]
     headers = {"User-Agent": UA_MOBILE if "fundmobapi" in url else UA_DESKTOP,
                "Referer": referer}
-    last = None
-    for i in range(retry):
-        try:
-            req = urllib.request.Request(url, headers=headers)
-            with urllib.request.urlopen(req, context=_ctx, timeout=timeout) as r:
-                return r.read().decode("utf-8", errors="replace")
-        except Exception as e:
-            last = e
-            if i < retry - 1:
-                time.sleep(1.2 * (i + 1))
-    raise last
+    return net.fetch_text(url, headers=headers, timeout=timeout,
+                          retries=max(0, attempts - 1))
 
 
 def _ensure_cache_dir():

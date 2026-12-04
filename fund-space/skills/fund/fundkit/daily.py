@@ -116,7 +116,10 @@ def render_markdown(report):
     dh = b.get("data_health") or {}
     lines.append(f"- 净值日至 {dh.get('nav_date') or '—'}｜快照 "
                  f"{dh.get('snapshot_date') or '—'}｜行情过期 "
-                 f"{len(dh.get('stale') or [])} 项｜异常 {len(dh.get('errors') or {})} 项")
+                 f"{len(dh.get('stale') or [])} 项｜异常 {len(dh.get('errors') or {})} 项"
+                 f"｜取数降级 {len(dh.get('nav_degraded') or [])} 项")
+    for msg in (dh.get("nav_degraded") or [])[:3]:
+        lines.append(f"- 取数降级：{msg}")
 
     lines.append("")
     lines.append("## 市场")
