@@ -27,7 +27,8 @@ metadata:
 | 市场怎么样、能否入场 | `python3 <skill_dir>/fund.py scan --flow 半导体`；按需 `entry` / `why --theme 半导体` | 八维表、观察/不可入/可分批的证据与缺口 |
 | 新买哪只、同类比较 | `python3 <skill_dir>/fund.py pick --type 债券 --top 15` 或 `pick --theme 半导体 --top 10` | ≥3 候选 + 在持同类同口径对比，再给单一结论 |
 | 数据异常、数字打架 | `python3 <skill_dir>/fund.py check --json` | 缺失、陈旧、口径冲突、净值双源互验（ok/warn/freeze）及受影响的判断 |
-| 每日一页报告 / 定时跑 | `python3 <skill_dir>/fund.py daily --no-news --save`；cron 示例见 [daily-automation.md](references/daily-automation.md) | 合并 check+brief 的一页式 Markdown；退出码 0/1 可接告警 |
+| 每日一页报告 / 定时跑 | `python3 <skill_dir>/fund.py daily --no-news --save`；cron 示例见 [daily-automation.md](references/daily-automation.md) | 合并 check+brief 的一页式 Markdown；退出码 0/1 可接告警；真实取数时附最近一月归因摘要 |
+| 这月谁赚谁亏、贡献/拖累榜 | `python3 <skill_dir>/fund.py attribution --month 2026-11`（或 `--start/--end` 指定快照区间） | 按快照成本反推的估算贡献榜、新增/清仓单列、口径说明；`--json` 供报告模板引用 |
 | 基金底层拿了什么 | `python3 <skill_dir>/fund.py map --codes <代码> --profile --json` | 跟踪指数、前十大重仓、行业分布（季报口径，取不到显式降级） |
 
 `brief` 内先跑时间门。其他分析入口先运行 `python3 <skill_dir>/fund.py clock`；按北京时刻和对应市场交易日解读净值/行情。`risk --quick` 只省略规模和同指数检查，仍会联网。空命令显示帮助；不要假定它会跑日报。
@@ -91,5 +92,5 @@ metadata:
 - 深度报告：[report-skeleton.md](references/report-skeleton.md)
 - 每日自动化：[daily-automation.md](references/daily-automation.md)；一页式模板：[daily-report-template.md](references/daily-report-template.md)
 - 数据接口：[api.md](references/api.md)；历史事故：[pitfalls.md](references/pitfalls.md)（历史数值不是当前行情/策略）
-- 修改规则后离线运行：`python3 <skill_dir>/tests/test_advice_safety.py`、`test_data_quality.py`、`test_index_map_profile.py`、`test_daily.py` 和 `test_data_freshness.py`。
+- 修改规则后离线运行：`python3 <skill_dir>/tests/test_advice_safety.py`、`test_data_quality.py`、`test_attribution.py`、`test_index_map_profile.py`、`test_daily.py` 和 `test_data_freshness.py`。
 - `tests/test_entrypoints.py`、`check`、`brief`、`risk` 是联网验证，可能更新缓存；与离线测试分开运行、分别报告，不宣称离线通过代表上游接口正常。

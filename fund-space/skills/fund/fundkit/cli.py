@@ -956,6 +956,21 @@ def cmd_risk(args):
     return 0
 
 
+def cmd_attribution(args):
+    """月度归因：各基金贡献/拖累榜（快照口径估算，输出 Markdown/JSON）。"""
+    from . import attribution
+    try:
+        result = attribution.build(month=getattr(args, "month", None),
+                                   start=getattr(args, "start", None),
+                                   end=getattr(args, "end", None),
+                                   top=getattr(args, "top", 5))
+    except Exception as e:
+        print(f"归因失败：{e}", file=sys.stderr)
+        return 2
+    return attribution.emit(result, json_flag=getattr(args, "json", False),
+                            save_flag=getattr(args, "save", False))
+
+
 def _passthrough(module, argv):
     """透传原生脚本 CLI（position/market/news/thesis/guard/clock/screen/map）。
 
@@ -1038,6 +1053,16 @@ def main():
                    help="统一覆盖两账户目标波动率（0.10 或 10 均可）")
     p.add_argument("--quick", action="store_true", help="跳过规模与同指数检查（少 20+ 次网络请求）")
     p.set_defaults(func=cmd_risk)
+
+    p = sub.add_parser("attribution", help="月度归因：各基金贡献/拖累榜")
+    p.add_argument("--json", action="store_true", help="输出机器可读 JSON")
+    p.add_argument("--month", default=None, help="YYYY-MM（默认最新快照所在月）")
+    p.add_argument("--start", default=None, help="期初快照日 YYYY-MM-DD（与 --end 同用）")
+    p.add_argument("--end", default=None, help="期末快照日 YYYY-MM-DD")
+    p.add_argument("--top", type=int, default=5, help="榜单条数（默认 5）")
+    p.add_argument("--save", action="store_true",
+                   help="写 03-分析与复盘/auto/attribution-*.{md,json}")
+    p.set_defaults(func=cmd_attribution)
 
     # 透传（pick 与 screen 等价，前者是文档里的名字，后者保留兼容）
     for name, mod, hint in (

@@ -56,10 +56,15 @@ def _market_digest(mkt):
 
 def run(snapshot_date=None, theme=None, no_news=False, apply=False,
         no_quality=False, bundle=None):
-    """跑一次完整链路，返回合并报告。bundle 可注入，供离线测试与复用。"""
+    """跑一次完整链路，返回合并报告。bundle 可注入，供离线测试与复用。
+
+    真实取数时附带最近一个月的归因摘要（attribution）；注入 bundle 时
+    不重读账本，attribution 置 None。归因失败不影响日报，只记 error。
+    """
     from . import cli
 
-    if bundle is None:
+    fresh = bundle is None
+    if fresh:
         bundle = cli.collect(snapshot_date=snapshot_date, theme=theme or "",
                              with_news=not no_news)
     brief, bundle = cli._build_brief(snapshot_date=snapshot_date, theme=theme,
@@ -67,6 +72,13 @@ def run(snapshot_date=None, theme=None, no_news=False, apply=False,
                                      no_quality=no_quality, bundle=bundle)
     check = cli._check_report(bundle=bundle,
                               quality=brief.get("data_quality"))
+    attribution = None
+    if fresh:
+        try:
+            from . import attribution as attr
+            attribution = attr.build()
+        except Exception as e:  # 归因是附加信息，失败不阻断日报
+            attribution = {"schema_version": 1, "error": str(e)[:160]}
     return {
         "schema_version": SCHEMA_VERSION,
         "generated_at": datetime.now().strftime("%Y-%m-%dT%H:%M"),
@@ -74,6 +86,7 @@ def run(snapshot_date=None, theme=None, no_news=False, apply=False,
         "market": _market_digest(bundle.get("market") or {}),
         "check": check,
         "brief": brief,
+        "attribution": attribution,
     }
 
 
@@ -90,6 +103,14 @@ def _p(v, sign=True):
 
 def _n(v, digits=2, unit=""):
     return f"{v:.{digits}f}{unit}" if isinstance(v, (int, float)) else "—"
+
+
+def _sgn(v):
+    return f"{v:+,.0f}" if isinstance(v, (int, float)) else "—"
+
+
+def _uns(v):
+    return f"{v:,.0f}" if isinstance(v, (int, float)) else "—"
 
 
 # ------------------------------------------------------------------ Markdown
@@ -120,6 +141,27 @@ def render_markdown(report):
                  f"｜取数降级 {len(dh.get('nav_degraded') or [])} 项")
     for msg in (dh.get("nav_degraded") or [])[:3]:
         lines.append(f"- 取数降级：{msg}")
+
+    at = report.get("attribution") or {}
+    if at.get("error"):
+        lines.extend(["", "## 月度归因", f"- 不可用：{at['error']}"])
+    elif at.get("start_date"):
+        s = at.get("summary") or {}
+        head = at.get("month") or f"{at.get('start_date')} → {at.get('end_date')}"
+        lines.extend(["", "## 月度归因"])
+        lines.append(f"- {head}（{at.get('start_date')} → {at.get('end_date')}）"
+                     f"估算贡献 {_sgn(s.get('total_contribution'))} 元"
+                     f"｜市值 {_uns(s.get('total_mv0'))} → {_uns(s.get('total_mv1'))}"
+                     f"｜排名 {s.get('ranked', 0)} 只")
+        for tag, items in (("贡献", at.get("top_contributors")),
+                           ("拖累", at.get("top_drags"))):
+            items = items or []
+            if items:
+                txt = "、".join(
+                    f"{str(x.get('name') or x['code'])[:12]} {_sgn(x.get('contribution'))}"
+                    for x in items[:3])
+                lines.append(f"- {tag} Top{len(items[:3])}：{txt}")
+        lines.append("- 口径：成本反推估算（申赎/清仓另计），明细 `attribution --json`")
 
     lines.append("")
     lines.append("## 市场")

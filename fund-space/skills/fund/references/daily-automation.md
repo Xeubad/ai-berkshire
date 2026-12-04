@@ -8,8 +8,10 @@ python3 skills/fund/fund.py daily --no-news --json     # 合并 JSON（schema_ve
 python3 skills/fund/fund.py daily --no-news --save     # 写 03-分析与复盘/auto/daily-YYYY-MM-DD.{md,json}
 ```
 
-- 输出结构：`{schema_version, generated_at, ok, market, check, brief}`；
+- 输出结构：`{schema_version, generated_at, ok, market, check, brief, attribution}`；
   `check` 是体检（含 `sections.data_quality` 净值质量），`brief` 是决策卡。
+  真实取数时 `attribution` 附带最近一个快照区间的月度归因摘要；归因失败只记
+  `{"error": ...}`，不阻断日报（注入 bundle 的离线运行不重读账本，`attribution` 为 null）。
 - 退出码：`0` 体检通过；`1` 存在 freeze / 行情过期 / 口径异常。cron 里可用于告警。
 - `--no-quality` 跳过净值双源互验（更快，但失去 freeze 闸门）；
   `--no-news` 跳过新闻抓取。
@@ -39,6 +41,11 @@ PATH=/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin
 python3 skills/fund/fund.py check --json       # 只看体检（含净值质量）
 python3 skills/fund/fund.py brief --json       # 只看决策卡
 python3 skills/fund/fund.py daily --date 2026-12-03 --no-news   # 指定快照复盘
+python3 skills/fund/fund.py attribution --month 2026-11         # 月度归因（Markdown）
+python3 skills/fund/fund.py attribution --start 2026-10-26 --end 2026-11-01 --json
 ```
+
+`attribution` 口径：成本由 市值/(1+收益率) 反推，贡献 = 两次快照间未实现盈亏变化；
+新增/清仓基金缺一侧成本，只单列不排名；区间是两次相邻快照，未必正好是自然月。
 
 报告模板与字段说明见 [daily-report-template.md](daily-report-template.md)。

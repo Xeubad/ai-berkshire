@@ -20,6 +20,12 @@
 - 降级：第二数据源不可用 / 历史源落后等（brief.data_quality.summary.degraded）
 - 净值日至 …｜快照 …｜行情过期 … 项｜异常 … 项
 
+## 月度归因
+
+- 区间：月名或 start_date → end_date；估算贡献合计、市值变化、期初 → 期末、参与排名只数
+- 贡献 / 拖累 Top3：名称 + 估算贡献（attribution.top_contributors / top_drags）
+- 口径：成本反推估算（申赎/清仓另计），归因不可用时写一行原因
+
 ## 市场
 
 - 上证 / 深证 / 创业板 / 科创50 点位与涨跌（market.indices）
