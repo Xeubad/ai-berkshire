@@ -1,6 +1,6 @@
 ---
 name: financial-data
-description: "AI Berkshire skill: 财务数据获取与交叉验证规范. Source: skills/financial-data.md."
+description: "财务数据取数与双源交叉验证规范（配合其他投研 skill 使用，不单独执行）"
 ---
 
 ## Codex adapter note

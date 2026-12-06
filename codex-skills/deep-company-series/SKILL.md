@@ -1,6 +1,6 @@
 ---
 name: deep-company-series
-description: "AI Berkshire skill: 看懂XX公司（深度公司系列）：3-8 篇长文拆一家公司. Source: skills/deep-company-series.md."
+description: "看懂XX公司深度系列：3-8 篇长文把一家公司讲到教科书级别，面向公众号发布"
 ---
 
 ## Codex adapter note

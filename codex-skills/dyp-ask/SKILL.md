@@ -1,6 +1,6 @@
 ---
 name: dyp-ask
-description: "AI Berkshire skill: 段永平问答：以他的方式思考. Source: skills/dyp-ask.md."
+description: "以段永平本人的口吻与思维方式，回答投资与人生问题"
 ---
 
 ## Codex adapter note

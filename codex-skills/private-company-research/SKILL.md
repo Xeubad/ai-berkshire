@@ -1,6 +1,6 @@
 ---
 name: private-company-research
-description: "AI Berkshire skill: 未上市公司研究：多Agent并行深度研究框架. Source: skills/private-company-research.md."
+description: "未上市公司多 Agent 并行研究：多源拼凑、交叉验证与情景估值"
 ---
 
 ## Codex adapter note

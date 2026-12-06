@@ -1,3 +1,8 @@
+---
+description: "四大师七模块完整投资研究，产出可直接发布的研究报告"
+argument-hint: "公司名"
+---
+
 # 投资研究：巴菲特-芒格-段永平-李录 四大师综合分析框架
 
 对 $ARGUMENTS 进行系统化投资研究分析。
@@ -38,6 +43,14 @@
 > - 美股：macrotrends（主）+ stockanalysis（副）
 > - 港股：aastocks（主）+ macrotrends ADR（副）
 > - A股：东方财富（主）+ 巨潮资讯（副）
+
+> **基金维度（研究对象是基金时）**：底层暴露不要靠猜。用
+> `tools/fundkit/run.py map --codes <代码> --profile --json` 取
+> `holdings`（最新季报前十大重仓）与 `industry`（证监会行业口径），把
+> 「基金 → 指数 → 权重股/行业」变成可计算输入。自动取不到时会显式
+> `degraded` 并给出原因，按 `index_map.load_manual_patch()` 文档的补丁格式
+> 人工补齐后再继续。注意重仓股/行业都是**季报口径**，不是实时持仓，
+> 不能当作当前仓位或当日变动。
 
 使用 Task 工具启动后台 Agent，从网络收集以下数据：
 

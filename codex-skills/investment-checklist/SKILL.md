@@ -1,6 +1,6 @@
 ---
 name: investment-checklist
-description: "AI Berkshire skill: 巴菲特价值投资买入前 Checklist. Source: skills/investment-checklist.md."
+description: "巴菲特买入前 Checklist：逐条打分，给出通过 / 观察 / 否决"
 ---
 
 ## Codex adapter note

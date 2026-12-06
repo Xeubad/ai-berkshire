@@ -41,3 +41,25 @@ reports/portfolio-latest.md
 
 # 阅读站点构建产物（由 tools/build_site.py 生成）
 site/
+
+# ===== fund-space 内生工作区：私密数据一律不入库 =====
+# 入库的只有引擎与工作流（skills/）、README、公共模板与信息源清单。
+# 真实金额/持仓/台账/自动报告/缓存留在本机；完整备份在 local/backups/。
+fund-space/01-投资规划/
+fund-space/02-持仓数据/
+fund-space/03-分析与复盘/*.json
+fund-space/03-分析与复盘/auto/
+fund-space/03-分析与复盘/20[0-9][0-9]-*.md
+fund-space/03-分析与复盘/20[0-9][0-9]-*.html
+fund-space/04-研究参考/指数映射补丁.json
+fund-space/04-研究参考/主题基金池.json
+fund-space/05-工具开发/.work/
+fund-space/05-工具开发/.build-ref/
+fund-space/05-工具开发/自动化方案-Hermes集成.md
+fund-space/AGENTS.md
+fund-space/.cache/
+fund-space/.workbuddy/
+fund-space/.pi/
+fund-space/**/__pycache__/
+fund-space/**/*.pyc
+fund-space/**/.cache/

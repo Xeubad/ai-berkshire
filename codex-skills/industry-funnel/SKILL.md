@@ -1,6 +1,6 @@
 ---
 name: industry-funnel
-description: "AI Berkshire skill: 行业漏斗筛选：从全市场到 3 家的价值投资精选流程. Source: skills/industry-funnel.md."
+description: "行业漏斗筛选：从全市场扫描逐层精选到 3 家终选标的"
 ---
 
 ## Codex adapter note

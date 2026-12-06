@@ -1,6 +1,6 @@
 ---
 name: industry-research
-description: "AI Berkshire skill: 行业投资研究：产业链全景扫描 + 四大师个股分析框架. Source: skills/industry-research.md."
+description: "行业研究：产业链全景扫描 + 各环节头部公司的四大师框架分析"
 ---
 
 ## Codex adapter note

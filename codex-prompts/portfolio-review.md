@@ -1,11 +1,11 @@
 ---
-description: "AI Berkshire slash entry for 组合管理：从\"研究公司\"到\"管理组合\"."
+description: "组合审视：集中度、相关性、再平衡与执行纪律检查"
 argument-hint: $ARGUMENTS
 ---
 
 Use the installed AI Berkshire Codex skill `portfolio-review` for this request.
 
-If the skill is not already loaded, read and follow `~/ai-berkshire/codex-skills/portfolio-review/SKILL.md`.
+If the skill is not already loaded, locate this repository's checkout and read `codex-skills/portfolio-review/SKILL.md` before answering.
 
 User arguments:
 $ARGUMENTS

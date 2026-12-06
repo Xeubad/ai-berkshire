@@ -1,6 +1,6 @@
 ---
 name: thesis-tracker
-description: "AI Berkshire skill: 投资论文追踪：买入后的纪律系统. Source: skills/thesis-tracker.md."
+description: "投资论文建立与追踪：买入后的纪律系统"
 ---
 
 ## Codex adapter note

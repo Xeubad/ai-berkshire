@@ -1,3 +1,8 @@
+---
+description: "分红与收益型公司分析：可分配现金流的持续性与机会型收益率"
+argument-hint: "公司名"
+---
+
 # Income Investment: Durable and Opportunistic Distribution Analysis
 
 Analyze `$ARGUMENTS` to answer:

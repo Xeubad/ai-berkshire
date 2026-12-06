@@ -1,6 +1,6 @@
 ---
 name: era-alpha
-description: "AI Berkshire skill: 时代α捕手：高增长核心资产的识别-验证-持有框架. Source: skills/era-alpha.md."
+description: "时代α捕手：行业认知地图 → 核心问题 → 全方位验证 → 持有到拐点的四步法"
 ---
 
 ## Codex adapter note

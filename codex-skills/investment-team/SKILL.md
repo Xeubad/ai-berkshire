@@ -1,6 +1,6 @@
 ---
 name: investment-team
-description: "AI Berkshire skill: 投研团队：四角色并行分析框架. Source: skills/investment-team.md."
+description: "投研团队：四角色并行 Agent（商业模式 / 财务估值 / 行业竞争 / 风险管理层）综合研究"
 ---
 
 ## Codex adapter note

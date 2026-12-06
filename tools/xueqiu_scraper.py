@@ -36,7 +36,10 @@ import random
 import re
 from datetime import datetime
 from pathlib import Path
-from playwright.async_api import async_playwright
+
+# playwright 故意延迟导入：它体积大且需要 `playwright install chromium`，
+# 而 is_match / parse_ts / clean / format_md / filter_from_cache 都是纯函数，
+# 必须在没装 playwright 的机器上也能 import 与测试。真正的浏览器调用在 main() 里。
 
 
 def is_match(text, keywords):
@@ -366,7 +369,8 @@ def parse_args():
 
 
 def filter_from_cache(cache_path, keywords, user_id):
-    posts = json.load(open(cache_path))
+    with open(cache_path, encoding='utf-8') as f:  # 用上下文管理器，别把句柄留给 GC
+        posts = json.load(f)
     out = []
     for p in posts:
         if is_match((p.get('title','') + ' ' + p.get('text','')), keywords):
@@ -375,6 +379,8 @@ def filter_from_cache(cache_path, keywords, user_id):
 
 
 async def main():
+    from playwright.async_api import async_playwright
+
     args = parse_args()
     keywords = [k.strip() for k in args.keywords.split(',') if k.strip()]
 
