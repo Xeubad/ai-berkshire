@@ -1,6 +1,6 @@
 ---
 name: earnings-team
-description: "AI Berkshire skill: 财报精读团队：四大师并行解读 + 公众号发布. Source: skills/earnings-team.md."
+description: "财报精读团队：四大师并行解读 + 编辑润色 + 读者评审，产出可直接发布的公众号定稿"
 ---
 
 ## Codex adapter note

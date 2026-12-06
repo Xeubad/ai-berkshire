@@ -1,6 +1,6 @@
 ---
 name: wechat-article
-description: "AI Berkshire skill: 微信公众号文章：作者-编辑-读者三Agent协作. Source: skills/wechat-article.md."
+description: "作者-编辑-读者三 Agent 协作，产出可直接发布的公众号文章"
 ---
 
 ## Codex adapter note

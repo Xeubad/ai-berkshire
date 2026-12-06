@@ -1,6 +1,6 @@
 ---
 name: investment-research-lite
-description: "AI Berkshire skill: 投资研究（精简版）：巴菲特-芒格-段永平-李录 四大师综合分析框架. Source: skills/investment-research-lite.md."
+description: "投资研究精简版：按第零到第八步快速走完四大师框架，适合先出一版判读"
 ---
 
 ## Codex adapter note

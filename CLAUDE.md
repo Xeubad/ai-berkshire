@@ -109,6 +109,17 @@ git push origin main
 python3 tools/reports_index.py --check
 ```
 
+```bash
+# 本地全量 CI（全离线，约 9 秒）：shell 兼容性 / 测试 / codex 产物 / 索引 /
+# 变更报告抽检 / 隐私闸门
+bash scripts/ci.sh
+
+# 装成 pre-commit：索引过期或测试失败就拦住提交（一次性，可重复运行）
+bash scripts/install-precommit.sh
+bash scripts/install-precommit.sh --check      # 检查是否已装
+bash scripts/install-precommit.sh --uninstall
+```
+
 ## 注意事项
 
 - 市值必须手算校验：股价 × 总股本，与报告市值对比
@@ -116,7 +127,11 @@ python3 tools/reports_index.py --check
 - PE/ROE等指标用 tools/financial_rigor.py 精确计算
 - 台股数据用 tools/twstock_data.py（FinMind）获取，并按 skills/financial-data.md 台股章节交叉验证
 - 报告写完后主动询问是否推送到GitHub
-- **推送前必须跑 `python3 tools/reports_index.py` 刷新索引**，否则 CI 的索引校验会失败
+- 改完 skills/ 或 scripts/ 后跑一次 `bash scripts/ci.sh`；它比记忆可靠，且 9 秒成本
+- 第三方依赖只列在根目录 `requirements.txt`（仅站点构建/公众号归档/雪球采集三组），
+  核心投研工具保持零依赖，新增 import 前先想想能不能用标准库
+- **推送前必须跑 `python3 tools/reports_index.py` 刷新索引**：装了
+  `scripts/install-precommit.sh` 之后，索引过期会直接被 pre-commit 拦住
 - 新报告文件名带 `-YYYYMMDD` 后缀、正文首行写 `# 标题`，索引即可自动识别；
   需要覆盖时在文件头加 YAML front-matter（`title` / `date` / `type`），
   规范见 `reports/_index/README.md`

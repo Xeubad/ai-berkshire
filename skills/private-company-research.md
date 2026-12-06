@@ -1,3 +1,8 @@
+---
+description: "未上市公司多 Agent 并行研究：多源拼凑、交叉验证与情景估值"
+argument-hint: "公司名"
+---
+
 # 未上市公司研究：多Agent并行深度研究框架
 
 对 $ARGUMENTS 进行团队化深度研究分析。专为蚂蚁集团、小红书、SpaceX、Stripe 等未上市公司设计。

@@ -1,0 +1,24 @@
+# ai-berkshire Python 依赖
+#
+# 核心投研工具（tools/ 下的 financial_rigor、terminal_value、report_audit、
+# reports_index、twstock_data、ashare_data、stock_screener、momentum_backtest、
+# morningstar_fair_value、star_history_chart）以及 scripts/ 下全部自动化脚本
+# 都只依赖 Python 标准库——装个 python3 就能跑，这是刻意的设计，别随手加依赖。
+#
+# 只有下面三组"外围采集/发布"能力用到第三方包，按需安装：
+#   python3 -m pip install -r requirements.txt
+#
+# 版本只给下限，不锁上限：这三组都不在投研判定主链路上，升级风险由使用者承担。
+# 唯一需要额外系统动作的是 playwright：装完包还要下载浏览器内核
+#   python3 -m playwright install chromium
+
+# 站点构建：tools/build_site.py（reports/*.md -> gh-pages 静态站）
+markdown>=3.4
+pypinyin>=0.49
+
+# 公众号归档：tools/wechat_archive.py（文章 HTML -> Markdown）
+beautifulsoup4>=4.11
+markdownify>=0.11
+
+# 雪球采集：tools/xueqiu_scraper.py（复用登录态，采完在本地做关键词过滤）
+playwright>=1.40

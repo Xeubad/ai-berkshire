@@ -1,6 +1,6 @@
 ---
 name: earnings-review
-description: "AI Berkshire skill: 财报精读：一手资料深度解读. Source: skills/earnings-review.md."
+description: "财报精读：只读一手资料，拆收入结构、利润质量与现金流"
 ---
 
 ## Codex adapter note

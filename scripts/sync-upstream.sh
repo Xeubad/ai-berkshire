@@ -105,7 +105,7 @@ fi
 
 # ---------------------------------------------------------------- apply 前置检查
 current=$(git rev-parse --abbrev-ref HEAD)
-[ "$current" = "$BRANCH" ] || die 2 "当前分支是 $current，不是 $BRANCH（--branch 可指定）"
+[ "$current" = "$BRANCH" ] || die 2 "当前分支是 ${current}，不是 ${BRANCH}（--branch 可指定）"
 if [ -n "$(git status --porcelain)" ]; then
   die 2 "工作区不干净：先提交或 stash，保证合并可回滚"
 fi
@@ -159,10 +159,10 @@ if ! scripts/ci.sh; then
 fi
 
 up_short=$(git rev-parse --short "$UPSTREAM_REMOTE/main")
-git commit -m "merge: sync $UPSTREAM_REMOTE/main @$up_short（合入 $behind 个上游提交）" \
+git commit -m "merge: sync $UPSTREAM_REMOTE/main @${up_short}（合入 $behind 个上游提交）" \
   || die 5 "提交失败"
 
 echo
-echo "同步完成：合入 $behind 个上游提交（$UPSTREAM_REMOTE/main @$up_short）"
+echo "同步完成：合入 $behind 个上游提交（$UPSTREAM_REMOTE/main @${up_short}）"
 echo "reports/ 策略：$([ "$FREEZE" = 1 ] && echo '整体保留本地版本' || echo '冲突取本地，其余随上游')"
 echo "尚未推送。确认无误后：git push origin $BRANCH"

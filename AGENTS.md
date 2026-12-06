@@ -49,6 +49,14 @@ validation tools. Keep compatibility with both Claude Code and Codex users.
 - Keep `CLAUDE.md` for Claude Code behavior and this `AGENTS.md` for Codex
   behavior.
 
+## Dependency Rules
+
+- Core tools under `tools/` (financial_rigor, terminal_value, report_audit,
+  reports_index, data fetchers except the scraping ones) use the standard
+  library only. Do not add third-party imports without a concrete reason.
+- All third-party packages are declared in the root `requirements.txt`, grouped
+  by the capability that needs them (site build, WeChat archive, Xueqiu scrape).
+
 ## Research Quality Rules
 
 - Before starting any research, run the `date` command to confirm today's
@@ -77,3 +85,10 @@ validation tools. Keep compatibility with both Claude Code and Codex users.
   `python3 scripts/sync-codex-skills.py --check`
   and, when slash prompts are relevant:
   `python3 scripts/sync-codex-prompts.py --check`
+- Before treating a change as done, run the offline CI gate:
+  `bash scripts/ci.sh` (shell portability, tests, codex artifacts, report index,
+  changed-report audit, privacy gate — about 9 seconds, no network).
+- Report/skill frontmatter lives in `skills/*.md` and is copied into Codex
+  artifacts. Codex `SKILL.md` only keeps `name`/`description`; Claude-only keys
+  such as `argument-hint` are filtered out during generation, so add metadata to
+  the source file and regenerate instead of editing generated files.

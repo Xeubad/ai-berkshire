@@ -1,6 +1,6 @@
 ---
 name: fund-portfolio
-description: "AI Berkshire skill: 基金组合：双账户决策卡与纪律执行. Source: skills/fund-portfolio.md."
+description: "基金组合决策卡：规则化判定能不能动、动多少、缺什么证据，双账户独立口径"
 ---
 
 ## Codex adapter note

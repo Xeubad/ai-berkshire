@@ -1,3 +1,8 @@
+---
+description: "巴菲特买入前 Checklist：逐条打分，给出通过 / 观察 / 否决"
+argument-hint: "公司名，可多个（逗号或空格分隔）"
+---
+
 # 巴菲特价值投资买入前 Checklist
 
 对 $ARGUMENTS 执行巴菲特价值投资买入前 Checklist 分析。

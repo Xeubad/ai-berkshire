@@ -1,6 +1,6 @@
 ---
 name: management-deep-dive
-description: "AI Berkshire skill: 管理层纵深研究：买股票就是买人. Source: skills/management-deep-dive.md."
+description: "管理层纵深研究：履历、资本配置、治理与激励、言行一致性"
 ---
 
 ## Codex adapter note
